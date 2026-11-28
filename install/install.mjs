@@ -17,12 +17,13 @@ const GUARD_MARK = /runtime[\\/]+guard\.mjs"?\s+(?:claude|codex|antigravity)\b/i
 const UNSAFE_PATH = /["'`$;&|<>%!\r\n]/;
 
 function parseArgs(argv) {
-  const o = {apply: false, skills: false, setModels: false, agents: null, home: null, collabDir: null, help: false};
+  const o = {apply: false, skills: false, setModels: false, keepDocs: false, agents: null, home: null, collabDir: null, help: false};
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i], next = () => { if (!argv[i + 1]) throw Error(`${a} needs a value`); return argv[++i]; };
     if (a === '--apply') o.apply = true;
     else if (a === '--skills') o.skills = true;
     else if (a === '--set-models') o.setModels = true;
+    else if (a === '--keep-docs') o.keepDocs = true;
     else if (a === '--agents') o.agents = next().split(',').map(s => s.trim()).filter(Boolean);
     else if (a === '--home') o.home = path.resolve(next());
     else if (a === '--collab-dir') o.collabDir = path.resolve(next());
@@ -39,6 +40,8 @@ const HELP = `Usage: node install/install.mjs [options]
   --apply            Write the changes (with backups).
   --skills           Also install the bundled skills and link them to each agent.
   --set-models       Also set the Claude default model to Opus and the effort levels.
+  --keep-docs        Keep an existing AGENT_WORKFLOW.md and PROTOCOL.md in the runtime folder
+                     (for machines with their own notes in those files).
   --agents LIST      Only these agents, for example --agents claude,codex.
   --home DIR         Use DIR as the home folder (for tests).
   --collab-dir DIR   Install the runtime here (default ~/.agent-collab).
@@ -199,7 +202,11 @@ export function run(argv, log = console.log) {
     for (const f of fs.readdirSync(path.join(REPO, 'runtime')).filter(f => f.endsWith('.mjs'))) {
       write(path.join(collab, 'runtime', f), fs.readFileSync(path.join(REPO, 'runtime', f), 'utf8'));
     }
-    for (const f of ['AGENT_WORKFLOW.md', 'PROTOCOL.md']) write(path.join(collab, f), render(fs.readFileSync(path.join(REPO, 'docs', f), 'utf8')));
+    for (const f of ['AGENT_WORKFLOW.md', 'PROTOCOL.md']) {
+      const target = path.join(collab, f);
+      if (opt.keepDocs && exists(target)) { notes.push(`Kept ${fwd(target)} (--keep-docs). Compare it with docs/${f} after an update.`); continue; }
+      write(target, render(fs.readFileSync(path.join(REPO, 'docs', f), 'utf8')));
+    }
     write(path.join(collab, 'docs', 'role-map.html'), fs.readFileSync(path.join(REPO, 'docs', 'role-map.html'), 'utf8'));
     if (opt.apply) fs.mkdirSync(path.join(collab, 'state', 'handoff'), {recursive: true});
   });

@@ -106,3 +106,16 @@ test('review fixes: shared hook groups, renamed install folder, unsafe path, lin
   assert.ok(!fs.lstatSync(dir).isSymbolicLink());
   assert.equal(read(dir), '{"theme":"light"}');
 });
+
+test('--keep-docs keeps local workflow and protocol files', () => {
+  const home = tmpHome();
+  const collab = path.join(home, '.agent-collab'); fs.mkdirSync(collab);
+  fs.writeFileSync(path.join(collab, 'PROTOCOL.md'), 'my local notes');
+  const out = [];
+  assert.equal(run(['--home', home, '--apply', '--keep-docs'], l => out.push(l)), 0);
+  assert.equal(read(path.join(collab, 'PROTOCOL.md')), 'my local notes');
+  assert.match(read(path.join(collab, 'AGENT_WORKFLOW.md')), /Roles/);
+  assert.match(out.join('\n'), /Kept .*PROTOCOL\.md/);
+  assert.equal(run(['--home', home, '--apply'], quiet), 0);
+  assert.notEqual(read(path.join(collab, 'PROTOCOL.md')), 'my local notes');
+});

@@ -57,6 +57,7 @@ node install/install.mjs            # dry run: shows what would change
 node install/install.mjs --apply    # install
 node install/install.mjs --apply --skills       # also install the bundled skills
 node install/install.mjs --apply --set-models   # also set Claude to Opus with medium effort
+node install/install.mjs --apply --keep-docs    # update, but keep your own AGENT_WORKFLOW.md and PROTOCOL.md
 ```
 
 The installer:

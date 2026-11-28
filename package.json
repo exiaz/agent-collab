@@ -1,6 +1,6 @@
 {
   "name": "agent-collab",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "One coordination setup for Claude Code, OpenAI Codex, and Google Antigravity: guard hooks, roles, handoff, quota notes, shared instructions and skills.",
   "license": "MIT",
   "private": true,
