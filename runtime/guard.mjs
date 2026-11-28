@@ -315,7 +315,8 @@ try {
 
     const isCommitWorker = delegated && process.env.AGENT_COLLAB_COMMIT_WORKER === '1' && process.env.AGENT_COLLAB_MODE === 'write';
     if (command !== null) {
-      const verdict = classifyShell(command, {allowCommit: !delegated || isCommitWorker, allowPush: !worker, ...shellContext}); // native commit subagents: AGENT_WORKFLOW "Commit-only work"
+      const removal = command.trim().match(/^git(?:\.exe)? +worktree +remove +(?:"([^"$`%&|<>;\r\n]+)"|'([^'$`%&|<>;\r\n]+)'|([\w./:\\-]+))$/i);
+      const verdict = classifyShell(command, {allowCommit: !delegated || isCommitWorker, allowPush: !worker, allowWorktreeRemove: !worker && !!removal, ...shellContext}); // native commit subagents: AGENT_WORKFLOW "Commit-only work"
       if (!delegated && (verdict === 'self' || verdict === 'delegate') && !isDelegationAllowed()) {
         deny('EXPLICIT_DELEGATION_REQUIRED', 'Delegation requires an explicit user request in the current prompt (for example, "delegasikan" or "use worker") or a project standing-delegation grant in AGENTS.md/CLAUDE.md.');
       }
@@ -323,6 +324,15 @@ try {
       if (verdict === 'self' && isExactBridge(command, executionCwd) && !worker) { if (ag) emit({decision: 'allow'}); process.exit(0); }
       if (delegated && verdict === 'self') deny('NESTED_DELEGATION', 'Workers cannot invoke the bridge.');
       if (literalRead) { if (ag) emit({decision: 'allow'}); process.exit(0); }
+      if (removal && !worker && verdict === 'write') {
+        const git = (cwd2, ...a) => { const r = spawnSync('git', a, {cwd: cwd2, encoding: 'utf8', windowsHide: true, timeout: 5000}); return r.status === 0 ? r.stdout.trim() : null; };
+        const target = canonical(path.resolve(executionCwd, removal[1] ?? removal[2] ?? removal[3]));
+        const registered = git(root, 'worktree', 'list', '--porcelain', '-z')?.split('\0').some(f => f.startsWith('worktree ') && canonical(f.slice(9)) === target);
+        const targetHead = registered && target !== root && git(target, 'rev-parse', '--verify', 'HEAD');
+        if (!targetHead || git(root, 'merge-base', targetHead, 'HEAD') !== targetHead) deny('UNSAFE_WORKTREE', 'The worktree must be registered, different from the active checkout, and already merged into HEAD.');
+        if (within(target, root) || git(target, 'status', '--porcelain', '--untracked-files=all', '--ignored') !== '') deny('UNSAFE_WORKTREE', 'The worktree must be outside the active checkout and clean, including ignored files. Remove a dirty worktree yourself.');
+        if (coord.list().some(t => t.worktree === target)) deny('WORKTREE_IN_USE', 'The worktree still has an active task.');
+      }
       if (verdict === 'deny' && worker) deny('GIT_MUTATION', 'Git mutation requires an explicit user-managed action; workers and native subagents cannot run it.');
       if (worker && (verdict === 'delegate' || verdict === 'self')) deny('NESTED_DELEGATION', 'Workers and native subagents cannot invoke another agent.');
       if (isCommitWorker) {
@@ -390,7 +400,8 @@ try {
       }
       const claimed = [...new Set(claimPaths)];
       const takeoverAuthorized = (actor ? getGlobalSession(agent, session)?.takeoverAuthorized : sessionRecord?.takeoverAuthorized) ?? false;
-      const caller = {id, agent, session, parent: meta.parent, takeoverAuthorized};
+      // A bridge worker shares the dirty files of the session that delegated to it (its parent is in the task record).
+      const caller = {id, agent, session, parent: meta.parent ?? (delegated ? taskRecord(id)?.parent ?? null : null), takeoverAuthorized};
       // The opt-out marker turns off dirty-file ownership for a worktree: only a full user takeover in this turn may touch it.
       const touchesMarker = paths.some(p => path.basename(p) === DIRTY_EXEMPT_MARKER) || (command !== null && command.includes(DIRTY_EXEMPT_MARKER));
       if (touchesMarker && (worker || takeoverAuthorized !== true)) deny('DIRTY_EXEMPT_PROTECTED', `Only the user may add or remove ${DIRTY_EXEMPT_MARKER}. Ask the user to authorize a full takeover ("ambil alih") in the current prompt, or to create the file manually.`);

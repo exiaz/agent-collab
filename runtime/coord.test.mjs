@@ -259,6 +259,51 @@ test('MSA_DELEGATED skips global fast-path and forwards to local MSA guard',()=>
   rmSync(log,{force:true});
  }
 });
+test('Orchestrator worktree removal: the plain form is checked by the guard; other forms are left to native approval',()=>{
+ const main=path.join(base,'wt-main'), sub=path.join(base,'wt-sub'), dirty=path.join(base,'wt-dirty');
+ mkdirSync(main,{recursive:true});
+ const git=(cwd,...args)=>execFileSync('git',args,{cwd,windowsHide:true,stdio:'ignore'});
+ git(main,'init','-q','-b','main');git(main,'config','user.email','wt@test.invalid');git(main,'config','user.name','wt');
+ writeFileSync(path.join(main,'f.txt'),'1');git(main,'add','-A');git(main,'commit','-q','-m','init');
+ git(main,'worktree','add','-q','-b','wt-sub',sub);git(main,'worktree','add','-q','-b','wt-dirty',dirty);
+ writeFileSync(path.join(dirty,'new.txt'),'x');
+ const rm=(cmd,s='wt-orch')=>invoke('claude',s,'PreToolUse','Bash',{command:cmd},main);
+ const why=x=>x.hookSpecificOutput?.permissionDecisionReason??x.reason??'';
+ try{
+  assert.equal(denied(rm(`git worktree remove "${sub}"`)),false);
+  const d=rm(`git worktree remove "${dirty}"`);assert.equal(denied(d),true);assert.match(why(d),/UNSAFE_WORKTREE/);
+  const m=rm(`git worktree remove "${main}"`);assert.equal(denied(m),true);assert.match(why(m),/UNSAFE_WORKTREE/);
+  assert.equal(denied(rm(`git worktree remove --force "${dirty}"`)),false);
+ }finally{end('claude','wt-orch');rmSync(main,{recursive:true,force:true});rmSync(sub,{recursive:true,force:true});rmSync(dirty,{recursive:true,force:true});}
+});
+test('Workers and subagents cannot remove a worktree, even in the plain form',()=>{
+ const main=path.join(base,'wt-worker-main'), sub=path.join(base,'wt-worker-sub');
+ const git=(...args)=>execFileSync('git',args,{cwd:main,windowsHide:true,stdio:'ignore'});
+ try{
+  mkdirSync(main);
+  git('init','-q','-b','main');git('config','user.email','wt@test.invalid');git('config','user.name','Fixture');
+  writeFileSync(path.join(main,'f.txt'),'1');git('add','-A');git('commit','-q','-m','init');
+  git('worktree','add','-q','-b','wt-worker-sub',sub);
+  const worktree=canonical(main), command=`git worktree remove "${sub}"`;
+  for(const agent of ['claude','codex']){
+   const session='wt-worker-parent-'+agent, worker='wt-worker-task-'+agent;
+   const parentIdentity={session,agent,worktree};
+   coord.session(parentIdentity);
+   const parent=coord.parent(parentIdentity);
+   try{
+    coord.open({id:worker,parent,parentIdentity,agent,mode:'write',worktree,scopes:[canonical(path.join(main,'f.txt'))],fixed:true});
+    const result=invoke(agent,'wt-worker-native-'+agent,'PreToolUse','Bash',{command},main,{
+     AGENT_COLLAB_DELEGATED:'1',AGENT_COLLAB_TASK_ID:worker,AGENT_COLLAB_MODE:'write',AGENT_COLLAB_WORKER_PID:String(process.pid)
+    });
+    assert.equal(denied(result),true,agent);
+    assert.match(result.hookSpecificOutput?.permissionDecisionReason??result.reason??'',/GIT_MUTATION/);
+   }finally{
+    if(coord.get(worker))coord.release(worker);
+    end(agent,session);
+   }
+  }
+ }finally{rmSync(main,{recursive:true,force:true});rmSync(sub,{recursive:true,force:true});}
+});
 test('Cross-workspace writes inspect local project store before allowing global writes',()=>{
  const cross=path.join(base,'msa-cross'), git=(...args)=>execFileSync('git',args,{cwd:cross,windowsHide:true,stdio:'ignore'});
  mkdirSync(path.join(cross,'.agents/hooks'),{recursive:true});mkdirSync(path.join(cross,'.claude'),{recursive:true});mkdirSync(path.join(cross,'.codex'),{recursive:true});
@@ -291,6 +336,8 @@ test('Explicit delegation prompt tightening, negation, and Antigravity multi-tur
  for(const casual of ['saya pakai claude code kemarin','kemarin diedit lewat codex','use agent collab','pakai antigravity','tidak mau delegasikan ke worker']) assert.equal(hasExplicitDelegationPrompt(casual),false,casual);
  assert.equal(revokesDelegationPrompt('tidak mau delegasikan ke worker'),true);
  for(const req of ['delegasikan ke claude','please delegate this review to codex','/swarm','use a worker to scan this']) assert.equal(hasExplicitDelegationPrompt(req),true,req);
+ for(const req of ['gunakan sol untuk membantu','pakai opus','panggil agy untuk cek','gunakan neon medium','use codex for help','Gunakan opus untuk audit dan cek']) assert.equal(hasExplicitDelegationPrompt(req),true,req);
+ for(const no of ['jangan pakai sol','apakah pakai sol lebih cepat?','pakai claude code kemarin untuk kerja','kemarin pakai antigravity','do not use opus']) assert.equal(hasExplicitDelegationPrompt(no),false,no);
  const blocked=invoke('antigravity','ag-multi','PreToolUse','swarm',{lastUserInput:'cek saja'},a);
  assert.equal(denied(blocked),true);
  const runAgPrompt=(tool,args,lastUserInput)=>spawnSync(process.execPath,[path.join(runtime,'guard.mjs'),'antigravity','PreToolUse'],{cwd:a,input:JSON.stringify({conversationId:'ag-multi',workspacePaths:[a],stepIdx:++seq,lastUserInput,toolCall:{name:tool,args}}),encoding:'utf8',windowsHide:true});
@@ -662,6 +709,23 @@ test('Parent-child lineage shares dirty ownership while unrelated callers are bl
  }finally{cl('lin-p','x',{},{cwd:r,agent_id:'kid1'},'SubagentStop');end('claude','lin-p');}
 });
 
+test('A bridge worker shares the dirty files of the session that delegated to it',()=>{
+ const r=path.join(base,'dirty-bridge');mkdirSync(r);
+ const git=(...args)=>execFileSync('git',args,{cwd:r,windowsHide:true,stdio:'ignore'});
+ git('init','-q');git('config','user.email','b@test.invalid');git('config','user.name','b');
+ const f=path.join(r,'a.txt');writeFileSync(f,'1');git('add','-A');git('commit','-q','-m','init');
+ const env={AGENT_COLLAB_DELEGATED:'1',AGENT_COLLAB_TASK_ID:'brg-w',AGENT_COLLAB_MODE:'write',AGENT_COLLAB_WORKER_PID:String(process.pid)};
+ try{
+  cl('brg-p','Edit',{file_path:f},{cwd:r,id:'bp1'});writeFileSync(f,'2');cl('brg-p','Edit',{file_path:f},{cwd:r,id:'bp1'},'PostToolUse');
+  const parentIdentity={session:'brg-p',agent:'claude',worktree:canonical(r)},parent=coord.parent(parentIdentity);
+  coord.open({id:'brg-w',parent,parentIdentity,agent:'codex',mode:'write',worktree:canonical(r),scopes:[canonical(f)],fixed:true});
+  assert.equal(denied(invoke('codex','brg-native','PreToolUse','apply_patch',{command:'*** Update File: a.txt'},r,env)),false);
+  coord.release('brg-w');
+  assert.equal(coord.checkDirtyConflicts([canonical(f)],{id:'stranger',agent:'codex',session:'stranger-sess'}).length,1);
+ }finally{
+  try{coord.release('brg-w');}catch{}end('claude','brg-p');
+ }
+});
 test('Shell dirty sync preserves foreign ownership and blocks unapproved clear-dirty',()=>{
  const r=path.join(base,'dirty-sh');mkdirSync(r);
  execFileSync('git',['init','-q'],{cwd:r,windowsHide:true});

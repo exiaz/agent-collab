@@ -15,7 +15,6 @@ This file is a selection guide only. It never authorizes delegation. Delegation 
 
 - Claude native subagents: `Explore` (Haiku · Low, read-only) and `worker` (Sonnet · Medium) in `~/.claude/agents/`.
 - Codex native subagents: `scout` (Terra · Low, read-only) and `worker` (Sol · Medium) in `~/.codex/agents/`.
-- Gemini 3.8 Flash is retired on 2026-11-30. Do not select it. Use `gemini-4-hydrogen-low`.
 - Hydrogen at Medium or High uses many steps per task. Use `-low` for scans.
 - Optional route: Antigravity can run `claude-opus-5-5-medium` or `claude-sonnet-5-5-medium` on Google quota. Do not select this route by default. Offer it to the user as a choice first, and use it only after the user accepts.
 

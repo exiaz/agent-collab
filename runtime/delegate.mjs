@@ -187,7 +187,7 @@ for (const key of Object.keys(env)) if (/^(?:ANTIGRAVITY_|AGY_)/.test(key)) dele
 for (const key of Object.keys(env)) if (/^(?:CLAUDECODE|CLAUDE_PID|CLAUDE_CODE_(?:SESSION_ID|SESSION_ATTENDED|MESSAGING_.+|SDK_.+|ENTRYPOINT|ORGANIZATION_UUID|USER_EMAIL|TERMINAL_MCP_TOOLS|REPORT_FINDINGS|STARTUP_FAILURE_RESULTS|SIMPLE))$/.test(key)) delete env[key];
 const preamble = opt.commit
   ? `Explicit delegated commit-only task. Do not delegate or invoke other agents. Allowed shell: git status, git diff, git add limited to these files (${scopes.join(', ')}), and one new git commit with the message given below. Never push, amend, merge, rebase, reset, stash, change branches, or edit files. If git status shows other changes staged or the diff differs from what the task describes, stop and report without committing. Report the commit hash and git status --short.\n\n`
-  : `Explicit delegated ${mode} task. Do not delegate or invoke other agents. Do not commit, push, merge, change branches, agent settings, authentication or permissions. ${mode === 'write' ? 'Use structured file tools only; no shell writes. Scope: ' + scopes.join(', ') : 'Read-only; do not write any file.'} Report results and actual checks in at most 200 words. Read only the assigned references.\n\n`;
+  : `Explicit delegated ${mode} task. Do not delegate or invoke other agents. Do not commit, push, merge, change branches, agent settings, authentication or permissions. ${mode === 'write' ? 'Use structured file tools only; no shell writes. Scope: ' + scopes.join(', ') : 'Read-only; do not write any file.'} ${to === 'codex' ? "To read a file, run exactly Get-Content -LiteralPath '<full path>' -Raw in the shell; other read tools (for example node_repl) are denied. " : ''}Report results and actual checks in at most 200 words. Read only the assigned references.\n\n`;
 
 let hooksVerified = false;
 const digest = file => existsSync(file) && lstatSync(file).isFile() ? createHash('sha256').update(readFileSync(file)).digest('hex') : null;
@@ -232,6 +232,8 @@ try {
   if (ag) {
     const jsonOk = agyResultCount === 1 && agyResult?.status === 'SUCCESS' && agyResult.conversation_id === nativeSession;
     if (exitCode === 0 && !jsonOk) { exitCode = 1; stderr = agyResult?.error ?? 'Antigravity did not return one successful JSON result for the guarded session.'; }
+    // Print mode soft-denies every tool confirmation (for example a read outside the workspace) and cancels the run: the CLI still reports SUCCESS with an empty response.
+    else if (exitCode === 0 && !opt.probe && !String(agyResult?.response ?? '').trim()) { exitCode = 1; stderr = 'Antigravity returned an empty response. The run was probably cancelled by a denied tool confirmation; keep every path inside the workspace (cwd). A write worker may already have changed files: check backup.json before you retry.'; }
     if (opt.probe) {
       const buf = existsSync(auditFile) ? readFileSync(auditFile) : Buffer.alloc(0);
       const slice = buf.length >= auditOffset ? buf.subarray(auditOffset) : buf;

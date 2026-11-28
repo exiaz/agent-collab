@@ -42,9 +42,10 @@ Nama model bisa berubah. Sesuaikan tabel di `docs/AGENT_WORKFLOW.md` dan file di
 | Dua agent menulis file yang sama atau menjalankan perintah tulis di worktree yang sama | Yang kedua menunggu (`SCOPE_CONFLICT`) |
 | Agent menjalankan subagent atau CLI agent lain tanpa izin Anda | Ditolak (`EXPLICIT_DELEGATION_REQUIRED`) |
 | Worker mencoba push, reset, atau mendelegasikan lagi | Ditolak |
+| Orchestrator mencoba menghapus worktree yang kotor atau belum di-merge, atau checkout aktif | Ditolak (`UNSAFE_WORKTREE`). Worker selalu ditolak. |
 | Kuota di 70 / 90 / 95% | Agent mendapat pesan `[agent-collab:quota]` |
 
-Delegasi mati secara default. Delegasi aktif untuk satu turn kalau prompt Anda memintanya ("delegasikan", "gunakan haiku sebagai scanner", "use codex as reviewer"), atau untuk satu project kalau `AGENTS.md` project itu berisi baris `Standing delegation: enabled`. Detail: [docs/PROTOCOL.md](docs/PROTOCOL.md).
+Delegasi mati secara default. Delegasi aktif untuk satu turn kalau prompt Anda memintanya ("delegasikan", "gunakan haiku sebagai scanner", "pakai sol", "use codex as reviewer"), atau untuk satu project kalau `AGENTS.md` project itu berisi baris `Standing delegation: enabled`. Detail: [docs/PROTOCOL.md](docs/PROTOCOL.md).
 
 ## Instalasi
 

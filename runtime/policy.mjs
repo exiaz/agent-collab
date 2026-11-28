@@ -129,7 +129,8 @@ function classifyGit(args, ctx) {
   if (GIT_DENY.has(sub)) return 'deny';
   if (GIT_READ.has(sub)) return 'read';
   if (sub === 'branch') return rest.some(a => /^(-[dDmMcC]|--(delete|move|copy|set-upstream-to|unset-upstream|edit-description))/.test(a)) ? 'deny' : rest.some(a => !a.startsWith('-') && !a.startsWith('--list')) && !rest.some(a => /^(-l|--list|-a|-r|-v|-vv|--show-current|--contains|--merged|--no-merged)/.test(a)) ? 'deny' : 'read';
-  if (sub === 'worktree') return (rest[0] ?? 'list') === 'list' ? 'read' : 'deny';
+  // Orchestrator and planner only: exactly `git worktree remove <path>` (no --force); the guard then checks the target.
+  if (sub === 'worktree') return (rest[0] ?? 'list') === 'list' ? 'read' : (rest[0] === 'remove' && rest.length === 2 && !rest[1].startsWith('-') && ctx.allowWorktreeRemove) ? 'write' : 'deny';
   if (sub === 'tag') return rest.some(a => /^(-d|--delete|-f|--force)/.test(a)) ? 'deny' : rest.every(a => a.startsWith('-')) ? 'read' : 'write';
   if (sub === 'remote') return rest.length === 0 || ['-v', 'show', 'get-url'].includes(rest[0]) ? 'read' : 'deny';
   if (sub === 'config') return rest.some(a => /^(--get|--get-all|--list|-l|--get-regexp)/.test(a)) ? 'read' : 'write';
@@ -266,7 +267,7 @@ export function isCommitWorkerShell(command, allowedScopes, cwd) {
 }
 
 const TECH_COMPOUND_RE = /\b(?:event\s+delegat\w*|web\s+worker|service\s+worker|shared\s+worker|cloudflare\s+worker|background\s+worker|worker\s+(?:thread|threads|pool|queue|process|node|script|file|class|service)|delegat(?:e|ion)\s+(?:pattern|method|protocol|safeguard|rule|rules|guard|hook|policy|check))\b/gi;
-const NEGATED_DELEGATION_RE = /\b(?:jangan(?:\s+dulu)?|tidak\s+usah|tidak\s+perlu|tidak\s+mau|gak\s+usah|gak\s+mau|ga\s+usah|ga\s+mau|nggak\s+usah|nggak\s+mau|ngga\s+usah|tanpa|matikan|nonaktifkan|batal|cancel|do\s+not(?:\s+use)?|don't(?:\s+use)?|never|without|no(?:\s+need\s+to)?|stop|disable|avoid|skip)\s+(?:[a-z0-9_-]+\s+){0,3}(?:delegasi\w*|delegat\w*|worker|sub-?agent|agen|agent|swarm|teamwork|codex|claude|antigravity|agy)\b/gi;
+const NEGATED_DELEGATION_RE = /\b(?:jangan(?:\s+dulu)?|tidak\s+usah|tidak\s+perlu|tidak\s+mau|gak\s+usah|gak\s+mau|ga\s+usah|ga\s+mau|nggak\s+usah|nggak\s+mau|ngga\s+usah|tanpa|matikan|nonaktifkan|batal|cancel|do\s+not(?:\s+use)?|don't(?:\s+use)?|never|without|no(?:\s+need\s+to)?|stop|disable|avoid|skip)\s+(?:[a-z0-9_-]+\s+){0,3}(?:delegasi\w*|delegat\w*|worker|sub-?agent|agen|agent|swarm|teamwork|codex|claude|antigravity|agy|haiku|sonnet|opus|terra|sol|astra|neon|hydrogen)\b/gi;
 const EXPLICIT_DELEGATION_PATTERNS = [
   /\bdelegasikan\b/i,
   /\b(?:aktifkan|jalankan|pakai|gunakan|minta)\s+delegasi\b/i,
@@ -284,8 +285,15 @@ const EXPLICIT_DELEGATION_PATTERNS = [
 
 // Role-style grants: "gunakan haiku sebagai scanner", "pakai sonnet untuk eksekusi", "use codex as reviewer".
 const USE_VERB_RE = /\b(?:gunakan|pakai|pake|use|using|suruh|minta|panggil|spawn|launch|assign|jalankan|serahkan|tugaskan|kirim|lempar|oper)\b/i;
-const AGENT_NAME_RE = /\b(?:worker|workers|sub-?agents?|haiku|sonnet|opus|codex|claude|antigravity|agy|gemini|terra|sol|astra|gpt-[a-z0-9.-]+)\b/i;
-const ROLE_RE = /\b(?:worker|workers|sub-?agents?|scanner|scan|scout|coder|coding|eksekusi|eksekutor|executor|execution|execute|implementer|implementasi|implement|reviewer|review|auditor|audit|tester|testing|researcher|riset|research|fixer|fix)\b/i;
+const AGENT_NAME_RE = /\b(?:worker|workers|sub-?agents?|haiku|sonnet|opus|codex|claude|antigravity|agy|gemini|terra|sol|astra|neon|hydrogen|gpt-[a-z0-9.-]+)\b/i;
+// Model code names are never a casual product mention: a use verb plus one of them is enough ("pakai sol", "gunakan opus").
+const MODEL_NAME_RE = /\b(?:haiku|sonnet|opus|terra|sol|astra|neon|hydrogen|gpt-[a-z0-9.-]+)\b/i;
+// Product names ("claude code", "antigravity") also need a purpose word after "untuk/for/to": "pakai codex untuk membantu".
+// Switching the model of this session is not a delegation: "gunakan sonnet di sesi ini", "use opus as the default model".
+const SESSION_RE = /\b(?:sesi|session|default|model|chat\s+ini|percakapan)\b/i;
+const PURPOSE_RE = /\b(?:untuk|buat|supaya|agar|for|to)\s+[a-z]{3,}/i;
+const ROLE_RE = /\b(?:worker|workers|sub-?agents?|scanner|scan|scout|coder|coding|eksekusi|eksekutor|executor|execution|execute|implementer|implementasi|implement|reviewer|review|auditor|audit|tester|testing|researcher|riset|research|fixer|fix|bantu|membantu|bantuan|help|assist|cek|check|verifikasi|verify|tes|test|kerjakan|tulis|write|build|perbaiki|lanjutkan|continue|analisis|analisa|analyze|investigasi|investigate|debug|cari|search|find)\b/i;
+const PAST_RE = /\b(?:kemarin|tadi|barusan|sudah|pernah|dulu|yesterday|earlier|already|previously)\b/i;
 const CLAUSE_FILLER_RE = /^(?:(?:tolong|please|lalu|kemudian|terus|dan|and|then|also|juga|sekarang|now|jika\s+perlu|kalau\s+perlu|bila\s+perlu|if\s+needed|kalau\s+bisa)[\s,:]+)+/i;
 const QUESTION_START_RE = /^(?:apa|apakah|kenapa|mengapa|bagaimana|gimana|bisakah|why|what|how|does|do|is|can|could|should)\b/i;
 
@@ -293,13 +301,14 @@ const QUESTION_START_RE = /^(?:apa|apakah|kenapa|mengapa|bagaimana|gimana|bisaka
 export function hasExplicitDelegationPrompt(text) {
   if (typeof text !== 'string' || !text.trim()) return false;
   const unquoted = text.replace(/```[\s\S]*?```|`[^`\n]*`|"[^"\n]*"|“[^”\n]*”|(^|\s)'[^'\n]*'/g, ' ').replace(TECH_COMPOUND_RE, ' ');
-  for (const raw of unquoted.split(/(?<=[.!?;,\n])/)) {
+  for (const raw of unquoted.split(/(?<=[.!?;,\n])(?!\d)/)) {
     const clause = raw.trim().replace(CLAUSE_FILLER_RE, '').trim();
     if (!clause || clause.endsWith('?') || QUESTION_START_RE.test(clause)) continue;
+    if (PAST_RE.test(clause)) continue; // a past-tense mention is not a request
     if (new RegExp(NEGATED_DELEGATION_RE.source, 'i').test(clause)) continue;
     if (EXPLICIT_DELEGATION_PATTERNS.some(re => re.exec(clause)?.index === 0)) return true;
     if (/\bdelegasikan\b|\bdelegate\s+(?:to|this|it|the)\b/i.test(clause)) return true;
-    if (USE_VERB_RE.test(clause) && AGENT_NAME_RE.test(clause) && ROLE_RE.test(clause)) return true;
+    if (USE_VERB_RE.test(clause) && ((MODEL_NAME_RE.test(clause) && !SESSION_RE.test(clause)) || (AGENT_NAME_RE.test(clause) && (ROLE_RE.test(clause) || PURPOSE_RE.test(clause))))) return true;
   }
   return false;
 }

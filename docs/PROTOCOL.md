@@ -5,7 +5,7 @@ Runtime path is `{{COLLAB_DIR}}/runtime`. Native hook registrations live in Clau
 ## Explicit delegation
 
 Delegation is disabled by default and enforced by `guard.mjs` across all workspaces (including projects with a project-local guard). Non-delegated sessions cannot invoke delegation tools (`Agent`, `Task`, `TeamCreate`, `SendMessage`, `invoke_subagent` except built-in `browser`/`image-generator`, `send_message`, any `*spawn_agent` name including Codex v2 `collaborationspawn_agent`, `swarm`, `run_workflow`, `define_subagent`, session/schedule tools such as `start_session`, `RemoteTrigger`, `create_scheduled_task`) or agent CLIs/bridge, including launchers (`npx`/`pnpm dlx`/`Start-Process`/`start`/`wsl`), `orca`/`orca-cli` (except status/list/read), and the Codex plugin `codex-companion.mjs` job commands (`EXPLICIT_DELEGATION_REQUIRED`) unless:
-1. A clause of the current user prompt requests delegation (`UserPromptSubmit` in Claude/Codex, `lastUserInput` in Antigravity): it starts with a delegation phrase ("delegasikan ...", "use worker"), contains "delegasikan", or names a use verb, an agent or model, and a role ("gunakan haiku sebagai scanner", "pakai sonnet untuk eksekusi", "use codex as reviewer"). Questions, quoted text and negated clauses do not count. The grant lasts for the turn and stays while a native subagent of the session still runs (registered on `SubagentStart`), so a background worker result can be acted on in the next turn; the first `Stop` with no running subagent, or an explicit revocation, ends it. OR
+1. A clause of the current user prompt requests delegation (`UserPromptSubmit` in Claude/Codex, `lastUserInput` in Antigravity): it starts with a delegation phrase ("delegasikan ...", "use worker"), contains "delegasikan", or names a use verb and a model code name ("pakai sol", "gunakan opus"), or a use verb, a product name and a role or purpose ("gunakan haiku sebagai scanner", "pakai sonnet untuk eksekusi", "use codex as reviewer"). Questions, quoted text and negated clauses do not count. The grant lasts for the turn and stays while a native subagent of the session still runs (registered on `SubagentStart`), so a background worker result can be acted on in the next turn; the first `Stop` with no running subagent, or an explicit revocation, ends it. OR
 2. The active project root `AGENTS.md`, `CLAUDE.md`, or `GEMINI.md` contains a standalone standing-delegation marker line (`<!-- agent-collab:standing-delegation -->` or `Standing delegation: enabled`, outside code blocks and excluding global config directories).
 
 Antigravity native Plan-to-Execute (`exit_plan_mode`) and utility-only calls (`browser`, `image-generator`) follow native policy. For worker delegation, choose one route per active turn: native workers or the cross-provider bridge.
@@ -42,6 +42,11 @@ node "{{COLLAB_DIR}}/runtime/delegate.mjs" --to claude|codex|antigravity --mode 
 
 - A non-delegated orchestrator may create a new commit or normal push after worker claims release and the user approves.
 - Read and write workers must not commit or push, except a commit-only worker (`--mode write --commit --scope FILE,... --model haiku|gpt-6.1-terra --effort low`) under the "Commit-only work" section of `AGENT_WORKFLOW.md`. `guard.mjs` restricts commit workers to `git status`, `git diff`, `git rev-parse`, scoped `git add`, and one new `git commit`. In a project with a project-local guard, the global bridge rejects `--commit`; use a native same-provider subagent there.
+
+## Worktree removal
+
+- A non-delegated orchestrator or planner may run the plain form `git worktree remove <path>` after the user approves it (native permission). Before the approval the guard checks that the target is registered, is not the active checkout, is outside it, is clean (including ignored files), is merged into HEAD, and has no active task (`UNSAFE_WORKTREE`, `WORKTREE_IN_USE`).
+- Other forms (`--force`, `prune`, `move`) are not checked by the guard; they need the native user approval. Workers and native subagents are always denied.
 
 ## Project-local guards and other coordinators
 

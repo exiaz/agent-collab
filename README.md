@@ -42,9 +42,10 @@ Model names change over time. Edit the tables in `docs/AGENT_WORKFLOW.md` and th
 | Two agents write the same file or run write commands in the same worktree | The second one waits (`SCOPE_CONFLICT`) |
 | An agent starts a subagent or another agent CLI without your permission | Denied (`EXPLICIT_DELEGATION_REQUIRED`) |
 | A worker tries to push, reset, or delegate again | Denied |
+| An orchestrator tries to remove a dirty or unmerged worktree, or the active checkout | Denied (`UNSAFE_WORKTREE`). Workers are always denied. |
 | A quota is at 70 / 90 / 95% | The agent gets an `[agent-collab:quota]` note |
 
-Delegation is off by default. It is on for one turn when your prompt asks for it ("use a worker", "delegate to codex", "gunakan haiku sebagai scanner"), or for a whole project when its `AGENTS.md` has the line `Standing delegation: enabled`. Details: [docs/PROTOCOL.md](docs/PROTOCOL.md).
+Delegation is off by default. It is on for one turn when your prompt asks for it ("use a worker", "delegate to codex", "gunakan haiku sebagai scanner", "pakai sol", "use codex for help"), or for a whole project when its `AGENTS.md` has the line `Standing delegation: enabled`. Details: [docs/PROTOCOL.md](docs/PROTOCOL.md).
 
 ## Install
 
