@@ -1,0 +1,334 @@
+<title>Peta Peran Agent</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: one reading column; a role matrix (agents as columns), a job router driven by quota levels, then flow, quota ladder and safety rules. Every text exists in Indonesian (default) and English. */
+:root {
+  --bg: #f5f7f6; --panel: #ffffff; --line: #dde3e0; --fg: #17201d; --muted: #59655f;
+  --accent: #0d6b63; --accent-soft: #dcefeb;
+  --claude: #a64b24; --claude-soft: #f6e6dc;
+  --codex: #33475e; --codex-soft: #e3e9f0;
+  --agy: #2361c4; --agy-soft: #e0eafa;
+  --ok: #1f7a46; --ok-soft: #dcf1e4; --warn: #8a5a00; --warn-soft: #faefd6;
+  --high: #b23a12; --high-soft: #fbe3d8; --stop: #a11d2c; --stop-soft: #f8dde0;
+  --display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #101513; --panel: #171e1b; --line: #2a3430; --fg: #e8eeeb; --muted: #9aa8a1;
+  --accent: #4fc2b5; --accent-soft: #163330;
+  --claude: #f0a07a; --claude-soft: #3a2419; --codex: #a9bdd4; --codex-soft: #222d39; --agy: #8db4f5; --agy-soft: #1b2a44;
+  --ok: #6fd39b; --ok-soft: #173326; --warn: #f0c36a; --warn-soft: #3a2d10; --high: #f59a74; --high-soft: #3d2117; --stop: #f58a97; --stop-soft: #3d1a20;
+  color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #101513; --panel: #171e1b; --line: #2a3430; --fg: #e8eeeb; --muted: #9aa8a1;
+  --accent: #4fc2b5; --accent-soft: #163330;
+  --claude: #f0a07a; --claude-soft: #3a2419; --codex: #a9bdd4; --codex-soft: #222d39; --agy: #8db4f5; --agy-soft: #1b2a44;
+  --ok: #6fd39b; --ok-soft: #173326; --warn: #f0c36a; --warn-soft: #3a2d10; --high: #f59a74; --high-soft: #3d2117; --stop: #f58a97; --stop-soft: #3d1a20;
+  color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 15px; line-height: 1.55; }
+/* Language: Indonesian by default; .en is shown when the root has data-lang="en". */
+.en { display: none; }
+:root[data-lang="en"] .en { display: revert; }
+:root[data-lang="en"] .id { display: none; }
+.wrap { max-width: 1080px; margin: 0 auto; padding-block: 40px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 48px; }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; letter-spacing: -0.01em; }
+h1 { font-size: clamp(30px, 5vw, 44px); line-height: 1.05; }
+h2 { font-size: 24px; }
+h3 { font-size: 16px; }
+p { margin: 0; max-width: 68ch; }
+.eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.lede { color: var(--muted); font-size: 16px; }
+header { display: grid; gap: 12px; }
+.top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+.lang { display: inline-grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); }
+.lang button { font: 500 12px var(--mono); letter-spacing: 0.06em; padding: 7px 14px; border: 0; background: none; color: var(--muted); cursor: pointer; }
+.lang button[aria-pressed="true"] { background: var(--accent); color: var(--panel); }
+.lang button:focus-visible, .seg button:focus-visible, .reset:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.meta { display: flex; flex-wrap: wrap; gap: 8px 16px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+section { display: grid; gap: 16px; min-width: 0; }
+.sec-head { display: grid; gap: 6px; }
+.scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+table { border-collapse: collapse; width: 100%; min-width: 720px; }
+th, td { text-align: left; vertical-align: top; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+tr:last-child td { border-bottom: 0; }
+thead th { font-family: var(--mono); font-size: 12px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); background: var(--bg); }
+.role-name { font-family: var(--display); font-weight: 600; font-size: 15px; }
+.role-job { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.prov { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.claude .dot { background: var(--claude); } .codex .dot { background: var(--codex); } .agy .dot { background: var(--agy); }
+.model { font-family: var(--mono); font-size: 13px; padding: 3px 8px; border-radius: 6px; display: inline-block; white-space: nowrap; }
+.model.claude { background: var(--claude-soft); color: var(--claude); }
+.model.codex { background: var(--codex-soft); color: var(--codex); }
+.model.agy { background: var(--agy-soft); color: var(--agy); }
+.eff { display: block; font-size: 12px; color: var(--muted); margin-top: 4px; }
+.optional td { background: var(--bg); }
+.tag { font-family: var(--mono); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; padding: 2px 6px; border-radius: 4px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.ctl { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: grid; gap: 8px; }
+.seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.seg button { font: 500 12px var(--mono); padding: 7px 4px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--muted); cursor: pointer; }
+.seg button:hover { border-color: var(--accent); color: var(--fg); }
+.seg button[aria-pressed="true"][data-level="ok"] { background: var(--ok-soft); color: var(--ok); border-color: var(--ok); }
+.seg button[aria-pressed="true"][data-level="warn"] { background: var(--warn-soft); color: var(--warn); border-color: var(--warn); }
+.seg button[aria-pressed="true"][data-level="high"] { background: var(--high-soft); color: var(--high); border-color: var(--high); }
+.seg button[aria-pressed="true"][data-level="stop"] { background: var(--stop-soft); color: var(--stop); border-color: var(--stop); }
+.router-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.reset { font: 500 13px var(--body); color: var(--accent); background: none; border: 1px solid var(--accent); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+.status { font-size: 13px; color: var(--muted); }
+.why { font-size: 13px; color: var(--muted); max-width: 46ch; }
+.none { font-family: var(--mono); font-size: 13px; color: var(--stop); }
+.shift { font-family: var(--mono); font-size: 11px; color: var(--warn); margin-left: 6px; }
+.flow { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; counter-reset: step; }
+.flow li { counter-increment: step; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: grid; gap: 6px; align-content: start; }
+.flow li::before { content: counter(step); font-family: var(--mono); font-size: 12px; color: var(--accent); }
+.flow .who { font-size: 13px; color: var(--muted); }
+.flow li.risk { border: 1.5px dashed var(--high); }
+.flow li.risk::before { content: counter(step) " · " attr(data-risk); color: var(--high); }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 13px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 8px; }
+.swatch { width: 22px; height: 14px; border-radius: 4px; border: 1px solid var(--line); background: var(--panel); flex: none; }
+.swatch.risk { border: 1.5px dashed var(--high); }
+.ladder { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.rung { border-radius: 10px; padding: 14px; display: grid; gap: 6px; align-content: start; }
+.rung .pct { font-family: var(--mono); font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.rung.ok { background: var(--ok-soft); color: var(--ok); } .rung.warn { background: var(--warn-soft); color: var(--warn); }
+.rung.high { background: var(--high-soft); color: var(--high); } .rung.stop { background: var(--stop-soft); color: var(--stop); }
+.rung p { color: var(--fg); font-size: 14px; }
+.succession { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
+.arrow { color: var(--muted); font-family: var(--mono); }
+.rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.rule { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: grid; gap: 8px; align-content: start; min-width: 0; }
+.rule ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 14px; }
+code { font-family: var(--mono); font-size: 12.5px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; overflow-wrap: anywhere; }
+pre { margin: 0; font-family: var(--mono); font-size: 12.5px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; overflow-x: auto; white-space: pre; }
+footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 16px; display: grid; gap: 4px; }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="top">
+      <div class="eyebrow">Claude · Codex · Antigravity</div>
+      <div class="lang" role="group" aria-label="Bahasa / Language">
+        <button type="button" id="lang-id" data-lang="id" aria-pressed="true">ID</button>
+        <button type="button" id="lang-en" data-lang="en" aria-pressed="false">EN</button>
+      </div>
+    </div>
+    <h1><span class="id">Peta Peran Agent</span><span class="en">Agent Role Map</span></h1>
+    <p class="lede"><span class="id">Siapa mengerjakan apa, dengan model dan effort apa, dan ke mana pekerjaan pindah saat kuota menipis. Berlaku global untuk semua project.</span><span class="en">Who does what, with which model and effort, and where work moves when a quota runs low. Applies globally to every project.</span></p>
+    <div class="meta"><span><span class="id">Sumber</span><span class="en">Source</span>: ~/.agent-collab/AGENT_WORKFLOW.md</span><span><span class="id">Per 28 Nov 2026</span><span class="en">As of 28 Nov 2026</span></span></div>
+  </header>
+
+  <section aria-labelledby="h-roles">
+    <div class="sec-head">
+      <h2 id="h-roles"><span class="id">Role per agent</span><span class="en">Roles per agent</span></h2>
+      <p class="lede"><span class="id">Setiap role punya padanan di ketiga agent. Model dari provider yang sama dipakai lebih dulu, karena panggilan lintas provider mulai dari nol.</span><span class="en">Every role has an equivalent in all three agents. Models from the same provider come first, because a cross-provider call starts with no context.</span></p>
+    </div>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Role</th><th><span class="prov claude"><span class="dot"></span>Claude</span></th><th><span class="prov codex"><span class="dot"></span>Codex</span></th><th><span class="prov agy"><span class="dot"></span>Antigravity</span></th></tr></thead>
+        <tbody>
+          <tr><td><div class="role-name">Orchestrator</div><div class="role-job"><span class="id">Plan, brief, baca diff, build, test, commit</span><span class="en">Plans, writes briefs, reads diffs, builds, tests, commits</span></div></td>
+            <td><span class="model claude">Opus 5.5</span><span class="eff">Medium · <span class="id">sesi utama</span><span class="en">main session</span></span></td>
+            <td><span class="model codex">gpt-6.2-astra</span><span class="eff">Medium</span></td>
+            <td><span class="model agy">gemini-4-neon-medium</span><span class="eff"><span class="id">atau Orchestrator bawaan (Neon + Hydrogen)</span><span class="en">or the built-in Orchestrator (Neon + Hydrogen)</span></span></td></tr>
+          <tr><td><div class="role-name">Collaborator</div><div class="role-job"><span class="id">Second opinion plan dan diff, read-only, beda provider</span><span class="en">Second opinion on plans and diffs, read-only, other provider</span></div></td>
+            <td><span class="model claude">Opus 5.5</span><span class="eff">Medium</span></td>
+            <td><span class="model codex">gpt-6.2-astra</span><span class="eff">Medium</span></td>
+            <td><span class="model agy">gemini-4-neon-medium</span><span class="eff"><span class="id">High hanya untuk audit besar</span><span class="en">High only for a large audit</span></span></td></tr>
+          <tr><td><div class="role-name">Main worker</div><div class="role-job"><span class="id">Implementasi, debugging, test</span><span class="en">Implementation, debugging, tests</span></div></td>
+            <td><span class="model claude">Sonnet 5.5</span><span class="eff">Medium · agent <code>worker</code></span></td>
+            <td><span class="model codex">gpt-6.2-sol</span><span class="eff">Medium · agent <code>worker</code></span></td>
+            <td><span class="model agy">gemini-4-hydrogen-medium</span><span class="eff">Medium</span></td></tr>
+          <tr><td><div class="role-name">Light worker</div><div class="role-job"><span class="id">Scan file, cari referensi, web, edit kecil, commit</span><span class="en">File scans, finding references, web search, small edits, commits</span></div></td>
+            <td><span class="model claude">Haiku 5.5</span><span class="eff">Low · agent <code>Explore</code></span></td>
+            <td><span class="model codex">gpt-6.1-terra</span><span class="eff">Low · agent <code>scout</code></span></td>
+            <td><span class="model agy">gemini-4-hydrogen-low</span><span class="eff">Low</span></td></tr>
+          <tr class="optional"><td><div class="role-name"><span class="id">Opsional</span><span class="en">Optional</span></div><div class="role-job"><span class="id">Ditawarkan sebagai pilihan dulu, bukan default</span><span class="en">Offered as a choice first, never a default</span></div></td>
+            <td colspan="2"><span class="eff" style="margin:0"><span class="id">Opus dari Codex atau Agy lewat bridge</span><span class="en">Opus from Codex or Antigravity through the bridge</span>: <code>delegate.mjs --to claude --mode read --model opus</code> (<span class="id">memakai kuota Claude</span><span class="en">uses the Claude quota</span>)</span></td>
+            <td><span class="model agy">claude-opus-5-5-medium</span><span class="eff"><span class="id">Planner di Orchestrator Agy, memakai kuota Google</span><span class="en">Planner in the Antigravity Orchestrator, uses the Google quota</span></span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-router">
+    <div class="sec-head">
+      <h2 id="h-router"><span class="id">Pekerjaan ke model</span><span class="en">Work to model</span></h2>
+      <p class="lede"><span class="id">Atur level kuota tiap provider untuk melihat ke mana pekerjaan baru diarahkan. Ini simulasi; angka asli datang dari pesan</span><span class="en">Set the quota level of each provider to see where new work goes. This is a simulation; the real numbers come from the</span> <code>[agent-collab:quota]</code><span class="en"> note</span>.</p>
+    </div>
+    <div class="controls" id="controls"></div>
+    <div class="router-bar">
+      <span class="status" id="status" aria-live="polite"></span>
+      <button class="reset" id="reset" type="button"><span class="id">Kembalikan ke normal</span><span class="en">Reset to normal</span></button>
+    </div>
+    <div class="scroll">
+      <table>
+        <thead><tr><th><span class="id">Pekerjaan</span><span class="en">Work</span></th><th>Role</th><th><span class="id">Dipakai sekarang</span><span class="en">Used now</span></th><th><span class="id">Catatan</span><span class="en">Note</span></th></tr></thead>
+        <tbody id="jobs"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-flow">
+    <div class="sec-head">
+      <h2 id="h-flow"><span class="id">Alur satu task</span><span class="en">One task, step by step</span></h2>
+      <p class="lede"><span class="id">Langkah 3 dan 6 (kotak bergaris putus-putus) hanya dijalankan kalau pekerjaannya berisiko tinggi: bisa menghapus data, menyangkut keamanan, mengubah path atau struktur file, migrasi, atau mengubah hook dan konfigurasi agent. Untuk pekerjaan biasa, langkah itu dilewati supaya hemat kuota.</span><span class="en">Steps 3 and 6 (dashed boxes) run only for high-risk work: it can lose data, touches security, changes paths or file layout, migrates data, or changes hooks or agent configuration. For normal work these steps are skipped to save quota.</span></p>
+      <div class="legend"><span><span class="swatch"></span><span class="id">Selalu dijalankan</span><span class="en">Always runs</span></span><span><span class="swatch risk"></span><span class="id">Hanya untuk risiko tinggi, atau kalau Anda minta</span><span class="en">High-risk work only, or when you ask for it</span></span></div>
+    </div>
+    <ol class="flow">
+      <li><h3><span class="id">Scope dan kriteria</span><span class="en">Scope and criteria</span></h3><span class="who"><span class="id">Orchestrator menulis file yang disentuh, batasan, dan cara cek.</span><span class="en">The orchestrator writes the files to touch, the limits, and how to check.</span></span></li>
+      <li><h3>Scan</h3><span class="who"><span class="id">1–2 lookup: rg atau codebase-memory sendiri. Lebih dari itu: light worker.</span><span class="en">One or two lookups: rg or codebase-memory directly. More than that: a light worker.</span></span></li>
+      <li class="risk" data-risk="risk"><h3><span class="id">Review plan</span><span class="en">Plan review</span></h3><span class="who"><span class="id">Collaborator dari provider lain, read-only.</span><span class="en">A collaborator from another provider, read-only.</span></span></li>
+      <li><h3><span class="id">Implementasi</span><span class="en">Implementation</span></h3><span class="who"><span class="id">Main worker dengan brief lengkap. Laporan ±300 kata.</span><span class="en">The main worker, with a complete brief. Report of about 300 words.</span></span></li>
+      <li><h3><span class="id">Baca diff, build, test</span><span class="en">Read the diff, build, test</span></h3><span class="who"><span class="id">Orchestrator membaca diff asli, bukan ringkasan worker.</span><span class="en">The orchestrator reads the real diff, not the worker's summary.</span></span></li>
+      <li class="risk" data-risk="risk"><h3><span class="id">Review diff</span><span class="en">Diff review</span></h3><span class="who"><span class="id">Collaborator, beda provider dari pembuat diff. Maks 2 panggilan otomatis per task.</span><span class="en">A collaborator from a provider other than the diff author. At most two automatic calls per task.</span></span></li>
+      <li><h3>Commit</h3><span class="who"><span class="id">Setelah Anda setuju. Commit hanya mengklaim</span><span class="en">After you approve. A commit claims only</span> <code>.git</code>.</span></li>
+    </ol>
+  </section>
+
+  <section aria-labelledby="h-quota">
+    <div class="sec-head">
+      <h2 id="h-quota"><span class="id">Tangga kuota</span><span class="en">Quota ladder</span></h2>
+      <p class="lede"><span class="id">Dihitung per provider dari nilai tertinggi antara limit 5 jam dan mingguan. Data lama dianggap unknown, tidak ditebak.</span><span class="en">Per provider, the higher of the 5-hour and weekly limits. Old data counts as unknown; it is never guessed.</span></p>
+    </div>
+    <div class="ladder">
+      <div class="rung ok"><span class="pct">&lt; 70%</span><p><span class="id">Routing normal.</span><span class="en">Normal routing.</span></p></div>
+      <div class="rung warn"><span class="pct">70–90%</span><p><span class="id">Pekerjaan baru ke provider dengan sisa kuota terbanyak.</span><span class="en">New work goes to the provider with the most remaining quota.</span></p></div>
+      <div class="rung high"><span class="pct">90–95%</span><p><span class="id">Tidak ada pekerjaan baru di provider itu. Selesaikan langkah yang sedang jalan.</span><span class="en">No new work on that provider. Finish only the current step.</span></p></div>
+      <div class="rung stop"><span class="pct">≥ 95%</span><p><span class="id">Tulis catatan handoff, jalankan</span><span class="en">Write the handoff note, run</span> <code>coord.mjs handoff</code><span class="id">, berhenti, dan beri tahu app berikutnya.</span><span class="en">, stop, and name the next app.</span></p></div>
+    </div>
+    <div class="succession">
+      <strong><span class="id">Orchestrator pindah:</span><span class="en">Orchestrator moves:</span></strong>
+      <span class="model claude">Claude Opus</span><span class="arrow">→</span>
+      <span class="model codex">Codex Astra</span><span class="arrow">→</span>
+      <span class="model agy">Agy Neon</span>
+    </div>
+    <p class="lede"><span class="id">Limit Opus terpisah dari Sonnet: kalau hanya Opus yang penuh, hanya role orchestrator yang pindah. Di limit 5 jam, Claude menunggu reset sendiri; handoff terutama untuk limit mingguan.</span><span class="en">Opus and Sonnet have separate limits: when only Opus is full, only the orchestrator role moves. At the 5-hour limit Claude waits for the reset by itself; a handoff is mainly for the weekly limit.</span></p>
+  </section>
+
+  <section aria-labelledby="h-rules">
+    <div class="sec-head"><h2 id="h-rules"><span class="id">Handoff dan keamanan file</span><span class="en">Handoff and file safety</span></h2></div>
+    <div class="rules">
+      <div class="rule"><h3>Handoff</h3>
+        <ul>
+          <li><span class="id">Catatan di</span><span class="en">Note at</span> <code>~/.agent-collab/state/handoff/&lt;project&gt;.md</code><span class="id">, bukan di repo.</span><span class="en">, never in the repository.</span></li>
+          <li><span class="id">Isi: siapa berhenti, file dirty, sisa langkah, yang gagal, keputusan, cek wajib.</span><span class="en">Contents: who stops, dirty files, remaining steps, what failed, decisions, required checks.</span></li>
+          <li><span class="id">Serahkan file dirty ke agent berikutnya:</span><span class="en">Give the dirty files to the next agent:</span></li>
+        </ul>
+        <pre>node coord.mjs handoff &lt;workspace&gt;
+  --to codex --agent claude --session &lt;id&gt;</pre>
+      </div>
+      <div class="rule"><h3><span class="id">File milik agent lain</span><span class="en">Files of another agent</span></h3>
+        <ul>
+          <li><span class="id">Edit,</span><span class="en">Edits,</span> <code>git reset/checkout/stash</code>, <code>git add -A</code>, <code>rm</code> <span class="id">pada file dirty agent lain ditolak.</span><span class="en">on another agent's dirty files are denied.</span></li>
+          <li><code>ambil alih</code> <span class="id">membuka semua;</span><span class="en">(take over) unlocks all;</span> <code>ambil alih punya codex</code> <span class="id">hanya file Codex.</span><span class="en">unlocks only Codex files.</span></li>
+          <li><span class="id">Vault catatan bersama bisa bebas kunci lewat file penanda yang hanya bisa dibuat dengan takeover dari Anda.</span><span class="en">A shared note vault can be exempt through a marker file that only your takeover can create.</span></li>
+        </ul>
+      </div>
+      <div class="rule"><h3><span class="id">Hemat token</span><span class="en">Saving tokens</span></h3>
+        <ul>
+          <li><span class="id">Perubahan ≤30 baris di satu file: kerjakan sendiri.</span><span class="en">A change of 30 lines or less in one file: do it yourself.</span></li>
+          <li><span class="id">Brief worker lengkap dan berdiri sendiri, tanpa eksplorasi ulang.</span><span class="en">Worker briefs are complete and stand alone, so the worker does not explore again.</span></li>
+          <li><span class="id">Effort naik satu tingkat hanya setelah gagal 2× atau untuk risiko tinggi, dan diumumkan dulu.</span><span class="en">Effort goes up one level only after two failures or for high-risk work, and is announced first.</span></li>
+          <li><span class="id">Paralel hanya dengan scope tidak overlap, satu worktree per writer.</span><span class="en">Parallel work only with scopes that do not overlap, one worktree per writer.</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span><span class="id">Rule global</span><span class="en">Global rules</span>: Claude <code>~/.claude/CLAUDE.md</code> · Codex <code>~/.codex/AGENTS.md</code> · Antigravity <code>~/.gemini/config/AGENTS.md</code></span>
+    <span><span class="id">Per project cukup satu</span><span class="en">Per project, one</span> <code>AGENTS.md</code> <span class="id">(dibaca Codex dan Antigravity) dan</span><span class="en">(read by Codex and Antigravity) plus a</span> <code>CLAUDE.md</code> <span class="id">berisi</span><span class="en">that contains</span> <code>@AGENTS.md</code>.</span>
+  </footer>
+</div>
+
+<script>
+const PROV = {
+  claude: {name: 'Claude', orch: 'Opus 5.5', main: 'Sonnet 5.5', light: 'Haiku 5.5', collab: 'Opus 5.5'},
+  codex: {name: 'Codex', orch: 'gpt-6.2-astra', main: 'gpt-6.2-sol', light: 'gpt-6.1-terra', collab: 'gpt-6.2-astra'},
+  agy: {name: 'Antigravity', orch: 'gemini-4-neon-medium', main: 'gemini-4-hydrogen-medium', light: 'gemini-4-hydrogen-low', collab: 'gemini-4-neon-medium'}
+};
+const ORDER = ['claude', 'codex', 'agy'];
+const EFF = {orch: 'Medium', main: 'Medium', light: 'Low', collab: 'Medium'};
+const ROLE = {orch: 'Orchestrator', main: 'Main worker', light: 'Light worker', collab: 'Collaborator', self: {id: 'Orchestrator sendiri', en: 'Orchestrator itself'}};
+const LEVELS = [['ok', '< 70%'], ['warn', '70–90'], ['high', '90–95'], ['stop', '≥ 95']];
+const RANK = {ok: 0, warn: 1, high: 2, stop: 3};
+const T = {
+  normal: {id: 'Semua provider di bawah 70%: routing normal.', en: 'Every provider is below 70%: normal routing.'},
+  busy: {id: (b, o) => `Kuota naik di ${b}. Orchestrator sekarang: ${o}.`, en: (b, o) => `Quota is up on ${b}. Orchestrator now: ${o}.`},
+  noOrch: {id: 'tidak ada (handoff)', en: 'none (hand off)'},
+  moved: {id: 'dialihkan', en: 'moved'},
+  none: {id: 'Tidak ada provider di bawah 90%: tulis handoff dan tunggu reset', en: 'No provider below 90%: write the handoff and wait for a reset'},
+  quota: {id: 'Level kuota', en: 'Quota level'}
+};
+const JOBS = [
+  {role: 'orch', job: {id: 'Rencana dan arsitektur', en: 'Planning and architecture'}, note: {id: 'Orchestrator menulis scope dan kriteria sebelum ada worker.', en: 'The orchestrator writes scope and criteria before any worker starts.'}},
+  {role: 'orch', job: {id: 'Audit besar, desain lintas sistem', en: 'Large audit, cross-system design'}, note: {id: 'Tambah collaborator untuk review plan.', en: 'Add a collaborator to review the plan.'}},
+  {role: 'collab', job: {id: 'Review plan atau diff berisiko tinggi', en: 'Review of a high-risk plan or diff'}, note: {id: 'Selalu dari provider lain dari pembuat diff. Maks 2 panggilan otomatis per task.', en: 'Always from a provider other than the diff author. At most two automatic calls per task.'}},
+  {role: 'main', job: {id: 'Implementasi fitur', en: 'Feature implementation'}, note: {id: 'Brief dengan file pasti, batasan, dan cek yang harus jalan.', en: 'A brief with exact files, limits, and the checks to run.'}},
+  {role: 'main', job: {id: 'Debugging rutin', en: 'Routine debugging'}, note: {id: 'Gagal 2× pada masalah yang sama: berhenti dan lapor.', en: 'Two failures on the same problem: stop and report.'}},
+  {role: 'main', job: {id: 'Menulis dan menjalankan test', en: 'Writing and running tests'}, note: {id: 'Orchestrator tetap menjalankan cek akhir sendiri.', en: 'The orchestrator still runs the final checks itself.'}},
+  {role: 'light', job: {id: 'Scan file, cari referensi', en: 'File scan, finding references'}, note: {id: '1–2 lookup cukup rg atau codebase-memory di sesi utama.', en: 'One or two lookups: rg or codebase-memory in the main session.'}},
+  {role: 'light', job: {id: 'Riset web', en: 'Web research'}, note: {id: 'Read-only. Klaim penting dicek ulang oleh orchestrator.', en: 'Read-only. The orchestrator checks important claims again.'}},
+  {role: 'self', job: {id: 'Edit kecil ≤ 30 baris di satu file', en: 'Small edit, 30 lines or less in one file'}, note: {id: 'Tidak didelegasikan: brief akan lebih panjang dari editnya.', en: 'Not delegated: the brief would be longer than the edit.'}},
+  {role: 'light', job: {id: 'Commit setelah review', en: 'Commit after review'}, note: {id: 'Commit-only worker, setelah Anda setuju dan test lulus.', en: 'A commit-only worker, after your approval and passing tests.'}}
+];
+const level = {claude: 'ok', codex: 'ok', agy: 'ok'};
+let lang = 'id';
+const tx = v => (typeof v === 'string' ? v : v[lang]);
+
+// The first provider in the succession order that is below 70%; otherwise the first one below 90%; otherwise none.
+function pick(exclude) {
+  const order = ORDER.filter(p => p !== exclude);
+  const normal = order.find(p => level[p] === 'ok');
+  if (normal) return normal;
+  return order.find(p => RANK[level[p]] < 2) ?? null;
+}
+
+function render() {
+  const orch = pick();
+  document.getElementById('jobs').innerHTML = JOBS.map(j => {
+    const role = j.role === 'self' ? 'orch' : j.role;
+    const p = j.role === 'collab' ? pick(orch) : (j.role === 'self' ? orch : pick());
+    const first = j.role === 'collab' ? ORDER.find(x => x !== orch) : 'claude';
+    const cell = p
+      ? `<span class="model ${p}">${PROV[p][role]}</span>${p !== first ? `<span class="shift">${tx(T.moved)}</span>` : ''}<span class="eff">${PROV[p].name} · ${EFF[role]}</span>`
+      : `<span class="none">${tx(T.none)}</span>`;
+    return `<tr><td><strong>${tx(j.job)}</strong></td><td><span class="tag">${tx(ROLE[j.role])}</span></td><td>${cell}</td><td><div class="why">${tx(j.note)}</div></td></tr>`;
+  }).join('');
+  const busy = ORDER.filter(p => level[p] !== 'ok').map(p => PROV[p].name);
+  document.getElementById('status').textContent = busy.length ? T.busy[lang](busy.join(', '), orch ? PROV[orch].name : tx(T.noOrch)) : tx(T.normal);
+  for (const b of document.querySelectorAll('.seg button')) b.setAttribute('aria-pressed', String(level[b.dataset.prov] === b.dataset.level));
+  for (const g of document.querySelectorAll('.ctl')) g.setAttribute('aria-label', `${tx(T.quota)} ${PROV[g.dataset.prov].name}`);
+}
+
+function setLang(next) {
+  lang = next === 'en' ? 'en' : 'id';
+  document.documentElement.dataset.lang = lang;
+  document.documentElement.lang = lang;
+  document.title = lang === 'en' ? 'Agent Role Map' : 'Peta Peran Agent';
+  for (const b of document.querySelectorAll('.lang button')) b.setAttribute('aria-pressed', String(b.dataset.lang === lang));
+  try { localStorage.setItem('role-map-lang', lang); } catch {}
+  render();
+}
+
+document.getElementById('controls').innerHTML = ORDER.map(p => `
+  <div class="ctl" role="group" data-prov="${p}">
+    <span class="prov ${p}"><span class="dot"></span>${PROV[p].name}</span>
+    <div class="seg">${LEVELS.map(([l, t]) => `<button type="button" id="lvl-${p}-${l}" data-prov="${p}" data-level="${l}" aria-pressed="false">${t}</button>`).join('')}</div>
+  </div>`).join('');
+document.getElementById('controls').addEventListener('click', e => {
+  const b = e.target.closest('button[data-prov]');
+  if (!b) return;
+  level[b.dataset.prov] = b.dataset.level;
+  render();
+});
+document.getElementById('reset').addEventListener('click', () => { for (const p of ORDER) level[p] = 'ok'; render(); });
+document.querySelector('.lang').addEventListener('click', e => { const b = e.target.closest('button[data-lang]'); if (b) setLang(b.dataset.lang); });
+let saved = 'id';
+try { saved = localStorage.getItem('role-map-lang') || 'id'; } catch {}
+setLang(saved);
+</script>

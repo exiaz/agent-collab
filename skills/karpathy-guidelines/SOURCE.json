@@ -1,0 +1,7 @@
+{
+  "repository": "https://github.com/multica-ai/andrej-karpathy-skills",
+  "commit": "2c606141936f1eeef17fa3043a72095b4765b9c2",
+  "upstream_author": "forrestchang / multica-ai; inspired by Andrej Karpathy",
+  "license": "MIT as declared in upstream skill",
+  "skill_sha256": "6e22cc54cb02a5e98ae42d06d9d7292db0c1b43894831b32879beb0166b2aea7"
+}

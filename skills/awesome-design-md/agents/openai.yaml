@@ -1,0 +1,4 @@
+interface:
+  display_name: "Awesome DESIGN.md"
+  short_description: "Browse VoltAgent design-system references"
+  default_prompt: "Use $awesome-design-md to choose a design reference for this interface."

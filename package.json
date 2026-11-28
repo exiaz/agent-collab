@@ -1,0 +1,14 @@
+{
+  "name": "agent-collab",
+  "version": "1.0.0",
+  "description": "One coordination setup for Claude Code, OpenAI Codex, and Google Antigravity: guard hooks, roles, handoff, quota notes, shared instructions and skills.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=20"},
+  "scripts": {
+    "test": "node --test test/install.test.mjs && node runtime/coord.test.mjs",
+    "install:dry": "node install/install.mjs",
+    "install:apply": "node install/install.mjs --apply"
+  }
+}
