@@ -26,6 +26,8 @@ const owner = actorSession(session, actor);
 const rawArgs = ag ? (input.toolCall?.args ?? {}) : (input.tool_input ?? {});
 const args = typeof rawArgs === 'string' ? {input: rawArgs} : rawArgs;
 const tool = ag ? input.toolCall?.name : input.tool_name;
+// agy-fast plugin (eager MCP names): apply_edits writes files and run_checks runs shell commands, so the guard treats them like native tools.
+const fast = ag ? String(tool ?? '').match(/^mcp_agy-fast_fast_(apply_edits|run_checks|batch_search|read_slices|quick_outline)$/)?.[1] ?? null : null;
 const toolId = ag ? `${session}:${input.stepIdx}` : input.tool_use_id;
 const delegated = process.env.AGENT_COLLAB_DELEGATED === '1' || process.env.MSA_DELEGATED === '1';
 
@@ -34,6 +36,8 @@ const CBM_READ_TOOLS = new Set(['search_graph', 'search_code', 'get_code_snippet
 const readTools = new Set(['Read', 'Glob', 'Grep', 'view_file', 'read_file', 'list_dir', 'grep_search', 'find_by_name', 'WebSearch', 'WebFetch', 'update_plan', 'search_web', 'webrun', 'web_run', 'web_search', 'mcp__codex_apps__search_service__web_run', 'update_focus', 'update_steps', 'ask_question', 'enter_plan_mode', 'exit_plan_mode', 'list_plugin_accounts', 'search_marketplace', 'list_resources', 'read_resource']);
 const isReadTool = (t, a = args) => {
   if (readTools.has(t)) return true;
+  // shortcut: trusts the plugin's own read-only contract for these three tools (git queries are read-only there), re-check on each plugin upgrade.
+  if (fast && ['batch_search', 'read_slices', 'quick_outline'].includes(fast)) return true;
   if (/^mcp__codebase[-_]memory[-_]mcp__(?:search_graph|search_code|get_code_snippet|get_file_outline|get_architecture|trace_path|query_graph|get_graph_schema|list_projects|index_status|detect_changes|check_index_coverage)$/.test(t)) return true;
   if (ag && t === 'call_mcp_tool' && /^codebase[-_]memory(?:[-_]mcp)?$/i.test(String(a?.ServerName ?? '')) && CBM_READ_TOOLS.has(String(a?.ToolName ?? ''))) return true;
   if (!delegated && ag && t === 'manage_task' && ['list', 'status'].includes(a?.Action)) return true;
@@ -59,8 +63,12 @@ const killedToolId = killedTask && killedTask[1] === session ? `${session}:${kil
 
 if (ag && event === 'Stop' && input.fullyIdle !== true) { process.stdout.write(JSON.stringify({decision: 'stop'})); process.exit(0); }
 if (!delegated && event === 'PreToolUse' && isReadTool(tool, args)) { if (ag) process.stdout.write('{"decision":"allow"}'); process.exit(0); }
-const fileTool = /^(?:apply_patch|Write|Edit|MultiEdit|NotebookEdit|edit_file|write_file|write_to_file|replace_file_content|multi_replace_file_content)$/i.test(tool ?? '');
-const command = shellTools.has(tool) ? String(args.command ?? args.cmd ?? args.CommandLine ?? '') : null;
+const fileTool = fast === 'apply_edits' || /^(?:apply_patch|Write|Edit|MultiEdit|NotebookEdit|edit_file|write_file|write_to_file|replace_file_content|multi_replace_file_content)$/i.test(tool ?? '');
+// run_checks: every command is joined with && so classifyShell sees all of them; a malformed list becomes a command that is denied below.
+const fastCommands = fast === 'run_checks' && Array.isArray(args.commands) ? args.commands : null;
+const command = fast === 'run_checks'
+  ? (fastCommands?.length && fastCommands.every(c => typeof c?.command === 'string' && c.command.trim()) ? fastCommands.map(c => c.command).join(' && ') : 'agy-fast-invalid-run-checks')
+  : shellTools.has(tool) ? String(args.command ?? args.cmd ?? args.CommandLine ?? '') : null;
 const literalRead = command !== null && /^(?:pwd|Get-Location|git (?:status(?: --short| --porcelain)?|log(?: -[1-9][0-9]{0,2})?|branch --show-current|rev-parse --show-toplevel)|Get-Content -LiteralPath (?:'[^'\r\n]+'|[A-Za-z0-9_.:\\/\-]+)(?: -Raw)?|cat -- '[^'\r\n]+'|rg --files)$/i.test(command.trim());
 const completion = ['PostToolUse', 'PostToolUseFailure', 'PermissionDenied'].includes(event);
 if (!delegated && event === 'PreToolUse' && literalRead) { if (ag) process.stdout.write('{"decision":"allow"}'); process.exit(0); }
@@ -77,7 +85,7 @@ if (!delegated && completion && literalRead) { process.stdout.write('{}'); proce
 const hasWorkspace = !ag || (Array.isArray(input.workspacePaths) && input.workspacePaths.length > 0);
 const cwd = ag ? (input.workspacePaths?.[0] ?? process.cwd()) : (input.cwd ?? process.cwd());
 const root = hasWorkspace ? workspace(cwd) : `no-workspace:${session || 'unknown'}`;
-const executionCwd = command === null ? cwd : path.resolve(cwd, args.Cwd ?? args.workdir ?? cwd);
+const executionCwd = command === null ? cwd : path.resolve(cwd, args.Cwd ?? args.workdir ?? (fast ? args.cwd : undefined) ?? cwd);
 const commandRoot = command === null || executionCwd === cwd ? root : workspace(executionCwd);
 const projectBridge = hasWorkspace ? canonical(path.join(root, '.agents/bin/delegate.mjs')) : null;
 
@@ -299,6 +307,17 @@ try {
   } else if (event === 'PreToolUse') {
     if (isReadTool(tool, args)) { if (ag) emit({decision: 'allow'}); process.exit(0); }
     if (worker && isDelegationTool) deny('NESTED_DELEGATION', 'Workers and native subagents cannot delegate.');
+    if (ag && tool === 'call_mcp_tool' && /^agy-fast/i.test(String(args.ServerName ?? ''))) deny('AGY_FAST_LAZY', 'The guard cannot read the lazy call_mcp_tool form of agy-fast. Use the eager mcp_agy-fast_fast_* tools or the native tools.');
+    if (fast === 'run_checks') {
+      if (command === 'agy-fast-invalid-run-checks') deny('AGY_FAST_ARGS', 'run_checks needs a non-empty commands list where every item has a command string.');
+      // A per-command cwd outside the execution folder would escape the claim of this call.
+      if (fastCommands.some(c => c.cwd !== undefined && (typeof c.cwd !== 'string' || !within(canonical(path.resolve(executionCwd, c.cwd)), canonical(executionCwd))))) deny('AGY_FAST_CWD', 'Each run_checks command cwd must stay inside the cwd of the call.');
+    }
+    if (fast === 'apply_edits' && typeof args.verify === 'string' && args.verify.trim()) {
+      // The verify command runs after the edits; reject what the shell policy would reject for run_command.
+      const v = classifyShell(args.verify, {allowCommit: false, allowPush: false, ...shellContext});
+      if (v !== 'read' && v !== 'write') deny('AGY_FAST_VERIFY', 'The verify command is not allowed (git mutation or delegation). Run it as a normal command instead.');
+    }
     const isDelegationAllowed = () => (hasWorkspace && hasProjectStandingDelegation(root)) || Boolean(sessionRecord?.delegationAuthorized);
     if (!delegated && isDelegationTool && !isDelegationAllowed()) {
       deny('EXPLICIT_DELEGATION_REQUIRED', 'Delegation requires an explicit user request in the current prompt (for example, "delegasikan" or "use worker") or a project standing-delegation grant in AGENTS.md/CLAUDE.md.');
@@ -311,6 +330,13 @@ try {
     // Path arguments of tools that do not write (for example change_directory) must not reserve a folder.
     const writesPaths = fileTool || /(?:write|edit|create|delete|remove|move|rename|patch|save|replace|insert|upload)/i.test(tool ?? '');
     if (writesPaths) for (const p of [args.file_path, args.filePath, args.notebook_path, args.path, args.Path, args.TargetFile, ...(Array.isArray(args.paths) ? args.paths : [])]) if (typeof p === 'string') targets.push(p);
+    if (fast === 'apply_edits') {
+      let edits = args.edits;
+      if (typeof edits === 'string') { try { edits = JSON.parse(edits); } catch { edits = null; } }
+      if (!Array.isArray(edits) || !edits.length || edits.some(e => typeof e?.path !== 'string' || !e.path)) deny('AGY_FAST_ARGS', 'apply_edits needs a non-empty edits list where every item has a path.');
+      const editBase = path.resolve(cwd, typeof args.cwd === 'string' ? args.cwd : '.');
+      for (const e of edits) targets.push(path.resolve(editBase, e.path));
+    }
     for (const v of Object.values(args)) if (typeof v === 'string') for (const m of v.matchAll(/^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+?)\s*$/gm)) targets.push(m[1]);
 
     const isCommitWorker = delegated && process.env.AGENT_COLLAB_COMMIT_WORKER === '1' && process.env.AGENT_COLLAB_MODE === 'write';

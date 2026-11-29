@@ -211,6 +211,26 @@ test('Observed Antigravity Path edits normalize to the existing MSA guard contra
  assert.equal(w.name,'write_to_file');assert.equal(w.target,path.join(local,'b.txt'));
  assert.equal(denied(invoke('antigravity','msa-adapter','PreToolUse','unverified_file_tool',{Path:path.join(local,'a.txt')},local)),true);
 });
+test('agy-fast tools follow the same claims and shell policy as native tools',()=>{
+ const ag=(s,tool,args,event='PreToolUse')=>invoke('antigravity',s,event,tool,args);
+ const E='mcp_agy-fast_fast_apply_edits',R='mcp_agy-fast_fast_run_checks',S='mcp_agy-fast_fast_batch_search';
+ try{
+  assert.equal(ag('fast-a',S,{queries:[{type:'text',pattern:'x'}]}).decision,'allow');
+  assert.equal(denied(ag('fast-a',E,{cwd:a,edits:[{path:'fast.txt',hunks:[]},{path:'sub/fast2.txt',create:'x'}]})),false);
+  assert.equal(denied(pre('claude','fast-b',path.join(a,'fast.txt'))),true);
+  assert.equal(denied(ag('fast-b',E,{edits:[{path:path.join(a,'sub/fast2.txt'),create:'y'}]})),true);
+  assert.equal(denied(ag('fast-b',E,{edits:'not json'})),true);
+  assert.equal(denied(ag('fast-b',E,{edits:[{create:'z'}]})),true);
+  assert.equal(denied(ag('fast-b',E,{edits:[{path:path.join(a,'other.txt'),create:'z'}],verify:'git stash'})),true);
+  assert.equal(denied(ag('fast-b',R,{commands:[]})),true);
+  assert.equal(denied(ag('fast-b',R,{commands:[{command:'npm test',cwd:'..'}]})),true);
+  assert.equal(denied(ag('fast-b',R,{commands:[{command:'npm test'}]})),true);
+  assert.equal(denied(ag('fast-b','call_mcp_tool',{ServerName:'agy-fast_fast',ToolName:'apply_edits'})),true);
+  coord.release(sessionTaskId('antigravity','fast-a'));
+  assert.equal(denied(ag('fast-c',R,{commands:[{command:'npm test'},{command:'npm run lint'}]})),false);
+  assert.equal(denied(pre('claude','fast-d',path.join(a,'late.txt'))),true);
+ }finally{for(const [g,s] of [['antigravity','fast-a'],['antigravity','fast-b'],['antigravity','fast-c'],['claude','fast-b'],['claude','fast-d']])coord.release(sessionTaskId(g,s));}
+});
 test('Safe restore accepts antigravity task IDs',()=>{
  const task='antigravity-'+randomUUID(),dir=path.join(base,'state/reports',task);mkdirSync(dir,{recursive:true});
  const target=canonical(path.join(a,'ag-restore.txt'));
