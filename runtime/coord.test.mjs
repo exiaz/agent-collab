@@ -173,6 +173,19 @@ test('The bridge accepts the legacy MSA_NATIVE_* identity of a session that star
  const result=spawnSync(process.execPath,[path.join(runtime,'delegate.mjs'),'--to','codex','--mode','read','--cwd',a,'--prompt-file',prompt,'--timeout','1'],{encoding:'utf8',windowsHide:true,timeout:15000,env});
  const report=JSON.parse(result.stdout);assert.notEqual(report.code,'PARENT_IDENTITY',result.stdout);assert.equal(report.status,'cancelled');
 });
+test('Caller without identity env (PowerShell) resolves only to the one authorized Claude session of the worktree',()=>{
+ const mock=path.join(base,'mock-appdata-noenv'),bin=path.join(mock,'npm/node_modules/@openai/codex/bin');mkdirSync(bin,{recursive:true});
+ writeFileSync(path.join(bin,'codex.js'),'setInterval(()=>{},1000);');
+ const w=path.join(base,'noenv-ws');mkdirSync(w,{recursive:true});const prompt=path.join(w,'noenv-prompt.txt');writeFileSync(prompt,'Disposable test.');
+ const env={...process.env,APPDATA:mock,AGENT_COLLAB_DELEGATED:'',AGENT_COLLAB_NATIVE_AGENT:'',AGENT_COLLAB_NATIVE_SESSION_ID:'',MSA_NATIVE_AGENT:'',MSA_NATIVE_SESSION_ID:''};
+ delete env.CODEX_THREAD_ID;delete env.CODEX_SESSION_ID;
+ const run=()=>JSON.parse(spawnSync(process.execPath,[path.join(runtime,'delegate.mjs'),'--to','codex','--mode','read','--cwd',w,'--prompt-file',prompt,'--timeout','1'],{encoding:'utf8',windowsHide:true,timeout:15000,env}).stdout);
+ coord.session({agent:'claude',session:'noenv-1',worktree:canonical(w),delegationAuthorized:true});
+ assert.notEqual(run().code,'PARENT_IDENTITY');
+ coord.session({agent:'claude',session:'noenv-2',worktree:canonical(w),delegationAuthorized:true});
+ assert.equal(run().code,'PARENT_IDENTITY');
+ coord.endSession('claude','noenv-1');coord.endSession('claude','noenv-2');
+});
 test('Global Git orchestration keeps native approval policy; delegated Git mutations stay denied',()=>{
  const remote=path.join(base,'remote.git');execFileSync('git',['init','--bare','-q',remote],{windowsHide:true});
  for(const agent of ['claude','codex','antigravity']){

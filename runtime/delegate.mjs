@@ -57,11 +57,12 @@ const codexSession = process.env.CODEX_THREAD_ID || process.env.CODEX_SESSION_ID
 // Sessions that started while a project-local guard was active export the legacy MSA_NATIVE_* names instead.
 const envSession = process.env.AGENT_COLLAB_NATIVE_SESSION_ID || process.env.MSA_NATIVE_SESSION_ID || undefined;
 const envAgent = process.env.AGENT_COLLAB_NATIVE_AGENT || process.env.MSA_NATIVE_AGENT || undefined;
-const identity = opt.session || opt.agent
+let identity = opt.session || opt.agent
   ? {session: opt.session ?? envSession ?? codexSession, agent: opt.agent ?? envAgent ?? (codexSession ? 'codex' : null), worktree: cwd}
   : codexSession
     ? {session: codexSession, agent: 'codex', worktree: cwd}
     : {session: envSession, agent: envAgent ?? null, worktree: cwd};
+if (!identity.session && !identity.agent) { const sole = coord.soleAuthorizedSession(canonical(cwd)); if (sole) identity = {...sole, worktree: cwd}; }
 let parent; try { parent = coord.parent(identity, {requireDelegationAuth: true, allowAnyWorktree: !!opt.probe}); } catch (e) { fail(e.code ?? 'COORD', e.message); }
 if (identity.agent === to && !opt.probe) fail('SAME_AGENT', 'Use native task tools for the same agent.');
 

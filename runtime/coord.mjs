@@ -255,6 +255,14 @@ export function createCoord(cwd, statePath = null) {
         return hit.parentTask;
       });
     },
+    // Claude's PowerShell tool does not get the identity env (only Bash does). Accept the caller only when exactly one
+    // live, explicitly authorized Claude session owns this worktree; otherwise null and the caller keeps PARENT_IDENTITY.
+    soleAuthorizedSession(worktree) {
+      return tx(state => {
+        const hits = Object.values(state.sessions).filter(s => s.agent === 'claude' && !s.delegated && s.delegationAuthorized && s.leaseUntil > Date.now() && s.worktree === worktree);
+        return hits.length === 1 ? {session: hits[0].session, agent: 'claude'} : null;
+      });
+    },
     parent(identity, opts) { return tx(state => authorizeParent(state, identity, opts)); },
     selectRoute(identity, route) {
       return tx(state => {
