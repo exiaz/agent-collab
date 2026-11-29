@@ -163,6 +163,16 @@ test('Bridge timeout terminates its owned process tree and releases its task',()
  const pid=Number(readFileSync(pidfile,'utf8'));assert.throws(()=>process.kill(pid,0));
 });
 
+test('The bridge accepts the legacy MSA_NATIVE_* identity of a session that started under a project-local guard',()=>{
+ const mock=path.join(base,'mock-appdata-legacy'),bin=path.join(mock,'npm/node_modules/@openai/codex/bin');mkdirSync(bin,{recursive:true});
+ writeFileSync(path.join(bin,'codex.js'),'setInterval(()=>{},1000);');
+ const prompt=path.join(a,'legacy-prompt.txt');writeFileSync(prompt,'Disposable test.');
+ coord.session({agent:'claude',session:'legacy-parent',worktree:canonical(a),delegationAuthorized:true});
+ const env={...process.env,APPDATA:mock,AGENT_COLLAB_DELEGATED:'',AGENT_COLLAB_NATIVE_AGENT:'',AGENT_COLLAB_NATIVE_SESSION_ID:'',MSA_NATIVE_AGENT:'claude',MSA_NATIVE_SESSION_ID:'legacy-parent'};
+ delete env.CODEX_THREAD_ID;delete env.CODEX_SESSION_ID;
+ const result=spawnSync(process.execPath,[path.join(runtime,'delegate.mjs'),'--to','codex','--mode','read','--cwd',a,'--prompt-file',prompt,'--timeout','1'],{encoding:'utf8',windowsHide:true,timeout:15000,env});
+ const report=JSON.parse(result.stdout);assert.notEqual(report.code,'PARENT_IDENTITY',result.stdout);assert.equal(report.status,'cancelled');
+});
 test('Global Git orchestration keeps native approval policy; delegated Git mutations stay denied',()=>{
  const remote=path.join(base,'remote.git');execFileSync('git',['init','--bare','-q',remote],{windowsHide:true});
  for(const agent of ['claude','codex','antigravity']){

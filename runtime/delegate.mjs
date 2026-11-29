@@ -54,11 +54,14 @@ const coord = createCoord(cwd);
 // Codex sets CODEX_THREAD_ID in its own shells, so it wins over AGENT_COLLAB_NATIVE_* that can leak from a Claude parent shell.
 // Claude shells unset CODEX_* (guard SessionStart), so a Codex value never leaks the other way.
 const codexSession = process.env.CODEX_THREAD_ID || process.env.CODEX_SESSION_ID || null;
+// Sessions that started while a project-local guard was active export the legacy MSA_NATIVE_* names instead.
+const envSession = process.env.AGENT_COLLAB_NATIVE_SESSION_ID || process.env.MSA_NATIVE_SESSION_ID || undefined;
+const envAgent = process.env.AGENT_COLLAB_NATIVE_AGENT || process.env.MSA_NATIVE_AGENT || undefined;
 const identity = opt.session || opt.agent
-  ? {session: opt.session ?? process.env.AGENT_COLLAB_NATIVE_SESSION_ID ?? codexSession, agent: opt.agent ?? process.env.AGENT_COLLAB_NATIVE_AGENT ?? (codexSession ? 'codex' : null), worktree: cwd}
+  ? {session: opt.session ?? envSession ?? codexSession, agent: opt.agent ?? envAgent ?? (codexSession ? 'codex' : null), worktree: cwd}
   : codexSession
     ? {session: codexSession, agent: 'codex', worktree: cwd}
-    : {session: process.env.AGENT_COLLAB_NATIVE_SESSION_ID, agent: process.env.AGENT_COLLAB_NATIVE_AGENT ?? null, worktree: cwd};
+    : {session: envSession, agent: envAgent ?? null, worktree: cwd};
 let parent; try { parent = coord.parent(identity, {requireDelegationAuth: true, allowAnyWorktree: !!opt.probe}); } catch (e) { fail(e.code ?? 'COORD', e.message); }
 if (identity.agent === to && !opt.probe) fail('SAME_AGENT', 'Use native task tools for the same agent.');
 
