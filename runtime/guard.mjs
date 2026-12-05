@@ -11,12 +11,16 @@ import {quotaNote, maybeRefresh, recordClaudeUsage} from './usage.mjs';
 
 const agent = process.argv[2], ag = agent === 'antigravity';
 if (!['codex', 'claude', 'antigravity'].includes(agent)) process.exit(2);
+// Antigravity 1.5.25+ lets a PreToolUse hook fail open when it exits non-zero or crashes: a guard error must deny with exit 0.
+const agPre = ag && process.argv[3] === 'PreToolUse';
+const failClosed = reason => { process.stdout.write(JSON.stringify({decision: 'deny', reason: '[agent-collab:INTERNAL] ' + reason})); process.exit(0); };
+if (agPre) process.on('uncaughtException', e => failClosed(e?.message ?? String(e)));
 let input;
 try {
   let raw = ''; for await (const chunk of process.stdin) raw += chunk;
   input = JSON.parse(raw.replace(/^\uFEFF/, ''));
   if (!input || Array.isArray(input) || typeof input !== 'object') throw Error();
-} catch { process.stderr.write('Invalid collaboration hook payload.'); process.exit(2); }
+} catch { if (agPre) failClosed('Invalid collaboration hook payload.'); process.stderr.write('Invalid collaboration hook payload.'); process.exit(2); }
 
 const event = ag ? process.argv[3] : input.hook_event_name;
 const session = ag ? input.conversationId : input.session_id;
@@ -201,6 +205,7 @@ if (ag && hasWorkspace && localGuard(root, 'claude')) {
     input = {...input, toolCall: {...input.toolCall, name: mapped, args: {...input.toolCall.args, TargetFile: input.toolCall.args.Path}}};
   }
   const result = spawnSync(process.execPath, [path.join(root, '.agents/hooks/collab-guard.mjs'), 'antigravity', event], {cwd: root, env: {...process.env, MSA_GLOBAL_COORD_STATE: globalStateFile, MSA_GLOBAL_COORD_MODULE: fileURLToPath(new URL('./coord.mjs', import.meta.url))}, input: JSON.stringify(input), encoding: 'utf8', windowsHide: true, timeout: 8000});
+  if (agPre && result.status !== 0) failClosed('Project-local guard failed: ' + String(result.stderr || result.error?.message || 'exit ' + result.status).trim().slice(-300));
   process.stdout.write(result.stdout ?? ''); process.stderr.write(result.stderr ?? ''); process.exit(result.status ?? 2);
 }
 

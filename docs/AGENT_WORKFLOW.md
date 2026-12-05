@@ -16,6 +16,7 @@ This file is a selection guide only. It never authorizes delegation. Delegation 
 - Claude native subagents: `Explore` (Haiku · Low, read-only) and `worker` (Sonnet · Medium) in `~/.claude/agents/`.
 - Codex native subagents: `scout` (Terra · Low, read-only) and `worker` (Sol · Medium) in `~/.codex/agents/`.
 - Hydrogen at Medium or High uses many steps per task. Use `-low` for scans.
+- Antigravity also has a mid tier, `gemini-4-carbon-low|medium|high`. Use it as a main worker when Hydrogen fails twice on a task, before you move up to Neon. Run `agy models` to see the slugs that your account has.
 - Optional route: Antigravity can run `claude-opus-5-5-medium` or `claude-sonnet-5-5-medium` on Google quota. Do not select this route by default. Offer it to the user as a choice first, and use it only after the user accepts.
 
 ## Task flow
@@ -30,10 +31,18 @@ This file is a selection guide only. It never authorizes delegation. Delegation 
 
 Do not delegate a change of about 30 lines or less in one file, or work that needs live context that only the orchestrator has.
 
+### Delegate or do it yourself
+
+A worker starts with no context. The brief, the worker's own exploration, and your review of its diff all cost tokens. Delegate only when the worker saves more than that cost.
+
+- Delegate: wide scans and searches, web research, mechanical changes across many files, test runs with long output, and independent parallel tasks. The worker reads a lot and reports little.
+- Do it yourself (the orchestrator, or the strongest model of the provider: Opus, Astra, or Neon): design and architecture decisions, root-cause debugging after one failed attempt, security, guard, hook, and migration changes, small changes, and work where the brief would be longer than the change.
+- If a worker fails twice on the same task, take over. Do not try a third time.
+
 ## Collaborator rules
 
 - High-risk means: possible data loss, security, file system paths, migrations, or changes to hooks, guards, or agent configuration.
-- Call a collaborator automatically for high-risk work: at most two calls per task (plan and diff).
+- When delegation is authorized for the turn, call a collaborator for high-risk work without a separate question: at most two calls per task (plan and diff). This rule never grants delegation by itself.
 - Call a collaborator at any time when the user asks for it. User requests do not count toward the limit.
 - The collaborator must use a different provider from the author of the diff.
 - Collaborators run in read mode only (`delegate.mjs --mode read`). Put the diff in the prompt.
@@ -107,11 +116,20 @@ Your agent name and session_id are in the `[agent-collab]` SessionStart note. Th
 
 Keep Antigravity native Plan-to-Execute (`exit_plan_mode`) for native orchestration. Do not force a `--model` override on it. Inbound Antigravity CLI delegation (`--to antigravity`) runs the isolated `--probe` automatically when the CLI or runtime fingerprint changes. The probe also needs an explicit delegation grant. Every runtime change makes the earlier proof invalid. For a named Antigravity model, pass its exact slug with `--model`. When the slug already contains the effort (for example `-low`), do not add `--effort`.
 
+## Headless mode
+
+`claude -p`, `codex exec`, and `agy` print mode (what `delegate.mjs` runs) start a new session for each call. Each call loads the instructions again and has no conversation context.
+
+- Use it for: a cross-provider second opinion on a diff, a read-only review of a finished change, batch work with one prompt per file or task, and work moved to a provider that has more quota.
+- Do not use it for: same-provider work (use a native subagent), small edits, or a task that needs the current conversation. Do not call it in a loop or poll it.
+- Put the diff or the exact file list in the prompt. Ask for a short report. Keep the timeout short.
+- Terms: the Antigravity terms permit calling the unmodified CLI headless or as a tool or subagent from another harness. They prohibit the use of Antigravity OAuth tokens in other software. Never copy or share the auth files of any agent. Plan limits of all three providers assume ordinary individual use: do not run unattended loops on them.
+
 ## Commit-only work
 
 Use this section for commit-only work after user approval, passing tests, and the orchestrator diff review:
 
-- Use a native same-provider subagent when possible (required in MSA).
-- For a cross-provider commit worker outside MSA, use `node delegate.mjs --to claude|codex --mode write --commit --scope FILE,... --model haiku|gpt-6.1-terra --effort low --prompt-file FILE`.
+- Use a native same-provider subagent when possible (required in a project with its own local guard).
+- For a cross-provider commit worker in other projects, use `node delegate.mjs --to claude|codex --mode write --commit --scope FILE,... --model haiku|gpt-6.1-terra --effort low --prompt-file FILE`.
 - `guard.mjs` restricts commit workers to `git status`, `git diff`, `git rev-parse`, `git add` on `--scope` files only, and one new `git commit`.
 - The commit worker must not push, amend, merge, rebase, reset, stash, switch branches, or delegate. Report the commit hash and `git status --short`.

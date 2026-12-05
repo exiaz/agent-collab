@@ -1087,3 +1087,11 @@ test("cd before a git or file command moves the folder that the dirty-file check
   assert.equal(denied(cx("cd-x","Bash",{command:`cd "${owned}"; rm f.txt`},{cwd:other,id:"cd5"})),true);
  }finally{end("claude","cd-own");end("codex","cd-x");}
 });
+
+test("Antigravity PreToolUse fails closed: a bad payload denies with exit 0",()=>{
+ const g=path.join(runtime,'guard.mjs');
+ const bad=spawnSync(process.execPath,[g,'antigravity','PreToolUse'],{input:'not json',encoding:'utf8',windowsHide:true});
+ assert.equal(bad.status,0);assert.equal(denied(JSON.parse(bad.stdout)),true);
+ const other=spawnSync(process.execPath,[g,'claude'],{input:'not json',encoding:'utf8',windowsHide:true});
+ assert.equal(other.status,2);
+});

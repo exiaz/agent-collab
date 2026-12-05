@@ -262,6 +262,8 @@ try {
   const summary = ag ? (typeof agyResult?.response === 'string' ? agyResult.response : '') : to === 'codex' && existsSync(path.join(dir, 'last.txt')) ? readFileSync(path.join(dir, 'last.txt'), 'utf8') : stdout;
   const result = {status: cancelled ? 'cancelled' : exitCode !== 0 ? 'failed' : hooksVerified ? 'ok' : 'hooks-unverified', hooksVerified, ...(autoProbed ? {autoProbed: true} : {}), task, parent, agent: to, mode, workspace: workerCwd, exitCode, ...(probe ? {probe} : {}), summary: summary.trim().slice(-12000), error: exitCode === 0 ? undefined : stderr.slice(-2000), backup: path.join(dir, 'backup.json')};
   writeFileSync(path.join(dir, 'result.json'), JSON.stringify(result, null, 2));
+  // Keep the Antigravity event stream of a failed run: its tool errors are the only trace of why a step was refused.
+  if (ag && exitCode !== 0 && stdout) writeFileSync(path.join(dir, 'stream.jsonl'), stdout);
   output(result);
   process.exitCode = exitCode === 0 && !cancelled && hooksVerified ? 0 : 1;
 } finally {
