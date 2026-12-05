@@ -1,7 +1,7 @@
 import test from 'node:test';
 import {createHash,randomUUID} from 'node:crypto';
 import assert from 'node:assert/strict';
-import {mkdtempSync,mkdirSync,cpSync,writeFileSync,readFileSync,rmSync,existsSync,statSync} from 'node:fs';
+import {mkdtempSync,mkdirSync,cpSync,writeFileSync,readFileSync,rmSync,existsSync,statSync,realpathSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {pathToFileURL,fileURLToPath} from 'node:url';
@@ -163,6 +163,14 @@ test('Bridge timeout terminates its owned process tree and releases its task',()
  const pid=Number(readFileSync(pidfile,'utf8'));assert.throws(()=>process.kill(pid,0));
 });
 
+test('The bridge starts the worker in the real-case path, not the lowercased canonical path',()=>{
+ const mock=path.join(base,'mock-appdata-cwd'),bin=path.join(mock,'npm/node_modules/@openai/codex/bin');mkdirSync(bin,{recursive:true});
+ const cwdfile=path.join(base,'mock-cwd.txt');writeFileSync(path.join(bin,'codex.js'),`require('node:fs').writeFileSync(${JSON.stringify(cwdfile)},process.cwd());setInterval(()=>{},1000);`);
+ const w=path.join(base,'MixedCase-WS');mkdirSync(w,{recursive:true});const prompt=path.join(w,'cwd-prompt.txt');writeFileSync(prompt,'Disposable test.');
+ coord.session({agent:'claude',session:'cwd-parent',worktree:canonical(w),delegationAuthorized:true});
+ spawnSync(process.execPath,[path.join(runtime,'delegate.mjs'),'--to','codex','--mode','read','--cwd',w,'--prompt-file',prompt,'--timeout','1'],{encoding:'utf8',windowsHide:true,timeout:15000,env:{...process.env,APPDATA:mock,AGENT_COLLAB_DELEGATED:'',AGENT_COLLAB_NATIVE_AGENT:'claude',AGENT_COLLAB_NATIVE_SESSION_ID:'cwd-parent'}});
+ assert.equal(readFileSync(cwdfile,'utf8'),realpathSync.native(w));
+});
 test('The bridge accepts the legacy MSA_NATIVE_* identity of a session that started under a project-local guard',()=>{
  const mock=path.join(base,'mock-appdata-legacy'),bin=path.join(mock,'npm/node_modules/@openai/codex/bin');mkdirSync(bin,{recursive:true});
  writeFileSync(path.join(bin,'codex.js'),'setInterval(()=>{},1000);');

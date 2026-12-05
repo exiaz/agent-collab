@@ -1,7 +1,7 @@
 import {spawn, spawnSync} from 'node:child_process';
 import os from 'node:os';
 import {createInterface} from 'node:readline';
-import {existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, copyFileSync, lstatSync, readdirSync, statSync, mkdtempSync, rmSync} from 'node:fs';
+import {existsSync, realpathSync, mkdirSync, readFileSync, writeFileSync, renameSync, copyFileSync, lstatSync, readdirSync, statSync, mkdtempSync, rmSync} from 'node:fs';
 import {createHash, randomUUID} from 'node:crypto';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -203,7 +203,8 @@ process.once('SIGINT', stop); process.once('SIGTERM', stop);
 try {
   try {
     exitCode = await new Promise((resolve, reject) => {
-      child = spawn(bin, args, {cwd: workerCwd, env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe']});
+      // Antigravity compares paths case-sensitively: a lowercased cwd puts every file outside its workspace and headless runs deny the write.
+      child = spawn(bin, args, {cwd: realpathSync.native(workerCwd), env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe']});
       child.stdout.on('data', b => { stdout = (stdout + b).slice(-65536); }); child.stderr.on('data', b => { stderr = (stderr + b).slice(-8192); });
       child.stdin.on('error', () => {}); child.once('error', reject); child.once('close', code => { finished = true; resolve(code); });
       timer = setTimeout(stop, timeout); heartbeat = setInterval(() => { try { coord.renew(task, process.pid); } catch { stop(); } }, 30000);
