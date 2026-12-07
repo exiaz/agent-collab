@@ -1,0 +1,41 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm test
+
+  leak-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: No personal home paths or secrets in tracked files
+        shell: bash
+        run: |
+          # A single-letter user name (for example C:/Users/x/) is a test placeholder, not a leak.
+          if git grep -nIE '([A-Za-z]:[\\/]|/)Users[\\/][A-Za-z][A-Za-z0-9 ._-]+[\\/]|/home/[a-z][a-z0-9_-]+/'; then
+            echo "::error::A personal home path is in a tracked file. Use {{COLLAB_DIR}} or {{SKILLS_DIR}}."
+            exit 1
+          fi
+          if git grep -nIE 'sk-ant-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{32,}|gh[pousr]_[A-Za-z0-9]{36}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY'; then
+            echo "::error::A secret pattern is in a tracked file."
+            exit 1
+          fi
