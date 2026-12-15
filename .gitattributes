@@ -1,0 +1,2 @@
+# Store and check out text as LF on every OS; core.autocrlf of the machine does not apply.
+* text=auto eol=lf
