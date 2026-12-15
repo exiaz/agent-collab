@@ -8,7 +8,7 @@ Kalau Anda memakai beberapa coding agent sekaligus, mereka tidak saling tahu. Sa
 
 `agent-collab` menambahkan satu lapisan bersama di bawah ketiga agent:
 
-- **Guard koordinasi** yang berjalan sebagai hook di setiap agent: memesan file, melindungi kerja agent lain yang belum di-commit, dan mengatur izin delegasi.
+- **Guard koordinasi** yang berjalan sebagai hook di setiap agent: meng-claim file, melindungi kerja agent lain yang belum di-commit, dan mengatur izin delegasi.
 - **Desain role** yang memberi setiap agent tim yang sama: orchestrator, main worker, light worker, dan collaborator dari provider lain untuk second opinion.
 - **Handoff** yang memindahkan pekerjaan yang belum selesai ke agent berikutnya saat kuota habis.
 - **Pesan kuota** yang memberi tahu agent kapan memindahkan pekerjaan di 70%, 90%, dan 95%.
@@ -39,13 +39,13 @@ Nama model bisa berubah. Sesuaikan tabel di `docs/AGENT_WORKFLOW.md` dan file di
 | Situasi | Hasil |
 |---|---|
 | Agent B mengedit, men-stage, atau membuang file yang diubah agent A dan belum di-commit | Ditolak (`DIRTY_FILE_OWNED`) sampai A commit, A melakukan handoff, atau Anda bilang "ambil alih" |
-| Dua agent menulis file yang sama atau menjalankan perintah tulis di worktree yang sama | Yang kedua menunggu (`SCOPE_CONFLICT`) |
+| Dua agent menulis file yang sama atau menjalankan write command di worktree yang sama | Yang kedua menunggu (`SCOPE_CONFLICT`) |
 | Agent menjalankan subagent atau CLI agent lain tanpa izin Anda | Ditolak (`EXPLICIT_DELEGATION_REQUIRED`) |
 | Worker mencoba push, reset, atau mendelegasikan lagi | Ditolak |
-| Orchestrator mencoba menghapus worktree yang kotor atau belum di-merge, atau checkout aktif | Ditolak (`UNSAFE_WORKTREE`). Worker selalu ditolak. |
+| Orchestrator mencoba menghapus worktree yang dirty atau belum di-merge, atau checkout aktif | Ditolak (`UNSAFE_WORKTREE`). Worker selalu ditolak. |
 | Kuota di 70 / 90 / 95% | Agent mendapat pesan `[agent-collab:quota]` |
 
-Commit: orchestrator meng-commit perubahannya sendiri yang sudah diverifikasi secara lokal tanpa bertanya (file di-stage per path, check lulus, tidak ada file yang sudah kotor sebelum ia mulai) dan hanya melaporkan hash-nya. Push selalu butuh permintaan Anda. Detail: [docs/AGENT_WORKFLOW.md](docs/AGENT_WORKFLOW.md), "Commit rules".
+Commit: orchestrator meng-commit perubahannya sendiri yang sudah diverifikasi secara lokal tanpa bertanya (file di-stage per path, check lulus, tidak ada file yang sudah dirty sebelum ia mulai) dan hanya melaporkan hash-nya. Push selalu butuh permintaan Anda. Detail: [docs/AGENT_WORKFLOW.md](docs/AGENT_WORKFLOW.md), "Commit rules".
 
 Delegasi mati secara default. Delegasi aktif untuk satu turn kalau prompt Anda memintanya ("delegasikan", "gunakan haiku sebagai scanner", "pakai sol", "use codex as reviewer"), atau untuk satu project kalau `AGENTS.md` project itu berisi baris `Standing delegation: enabled`. Detail: [docs/PROTOCOL.md](docs/PROTOCOL.md).
 
@@ -105,8 +105,8 @@ Skill bawaan dipasang ke `~/.agents/skills` (dibaca Codex) dan di-link ke `~/.cl
 ## Bagian opsional
 
 - **Angka kuota** Codex dan Antigravity diambil dari `acm-cli usage` (AI Config Manager). Tanpa itu, angkanya "unknown" dan tidak ada pesan kuota untuk kedua provider itu. Angka Claude diambil dari tool usage Claude desktop.
-- **Vault catatan bersama:** folder yang diedit bergantian oleh semua agent (misalnya vault Obsidian) bisa dibebaskan dari kepemilikan file lewat file `.agent-collab-no-dirty-owner`. Hanya Anda yang bisa membuatnya.
-- **Guard lokal project:** sebuah project bisa membawa guard sendiri di `.agents/hooks/collab-guard.mjs`, dan guard global lalu menyerahkan penguncian file ke guard itu.
+- **Vault catatan bersama:** folder yang diedit bergantian oleh semua agent (misalnya vault Obsidian) bisa dibebaskan dari dirty file ownership lewat file `.agent-collab-no-dirty-owner`. Hanya Anda yang bisa membuatnya.
+- **Guard lokal project:** sebuah project bisa membawa guard sendiri di `.agents/hooks/collab-guard.mjs`, dan guard global lalu menyerahkan file locking ke guard itu.
 
 ## Uninstall
 

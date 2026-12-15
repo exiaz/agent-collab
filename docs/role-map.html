@@ -1,4 +1,4 @@
-<title>Peta Peran Agent</title>
+<title>Peta Role Agent</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
 <style>
@@ -116,7 +116,7 @@ footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line)
         <button type="button" id="lang-en" data-lang="en" aria-pressed="false">EN</button>
       </div>
     </div>
-    <h1><span class="id">Peta Peran Agent</span><span class="en">Agent Role Map</span></h1>
+    <h1><span class="id">Peta Role Agent</span><span class="en">Agent Role Map</span></h1>
     <p class="lede"><span class="id">Siapa mengerjakan apa, dengan model dan effort apa, dan ke mana pekerjaan pindah saat kuota menipis. Berlaku global untuk semua project.</span><span class="en">Who does what, with which model and effort, and where work moves when a quota runs low. Applies globally to every project.</span></p>
     <div class="meta"><span><span class="id">Sumber</span><span class="en">Source</span>: ~/.agent-collab/AGENT_WORKFLOW.md</span><span><span class="id">Per 28 Nov 2026</span><span class="en">As of 28 Nov 2026</span></span></div>
   </header>
@@ -131,7 +131,7 @@ footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line)
         <thead><tr><th>Role</th><th><span class="prov claude"><span class="dot"></span>Claude</span></th><th><span class="prov codex"><span class="dot"></span>Codex</span></th><th><span class="prov agy"><span class="dot"></span>Antigravity</span></th></tr></thead>
         <tbody>
           <tr><td><div class="role-name">Orchestrator</div><div class="role-job"><span class="id">Plan, brief, baca diff, build, test, commit</span><span class="en">Plans, writes briefs, reads diffs, builds, tests, commits</span></div></td>
-            <td><span class="model claude">Opus 5.5</span><span class="eff">Medium · <span class="id">sesi utama</span><span class="en">main session</span></span></td>
+            <td><span class="model claude">Opus 5.5</span><span class="eff">Medium · <span class="id">main session</span><span class="en">main session</span></span></td>
             <td><span class="model codex">gpt-6.3-astra</span><span class="eff">Medium</span></td>
             <td><span class="model agy">gemini-4-neon-medium</span><span class="eff"><span class="id">atau Orchestrator bawaan (Neon + Hydrogen)</span><span class="en">or the built-in Orchestrator (Neon + Hydrogen)</span></span></td></tr>
           <tr><td><div class="role-name">Collaborator</div><div class="role-job"><span class="id">Second opinion plan dan diff, read-only, beda provider</span><span class="en">Second opinion on plans and diffs, read-only, other provider</span></div></td>
@@ -185,7 +185,7 @@ footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line)
       <li><h3><span class="id">Implementasi</span><span class="en">Implementation</span></h3><span class="who"><span class="id">Main worker dengan brief lengkap. Laporan ±300 kata.</span><span class="en">The main worker, with a complete brief. Report of about 300 words.</span></span></li>
       <li><h3><span class="id">Baca diff, build, test</span><span class="en">Read the diff, build, test</span></h3><span class="who"><span class="id">Orchestrator membaca diff asli, bukan ringkasan worker.</span><span class="en">The orchestrator reads the real diff, not the worker's summary.</span></span></li>
       <li class="risk" data-risk="risk"><h3><span class="id">Review diff</span><span class="en">Diff review</span></h3><span class="who"><span class="id">Collaborator, beda provider dari pembuat diff. Maks 2 panggilan otomatis per task.</span><span class="en">A collaborator from a provider other than the diff author. At most two automatic calls per task.</span></span></li>
-      <li><h3>Commit</h3><span class="who"><span class="id">Setelah Anda setuju. Commit hanya mengklaim</span><span class="en">After you approve. A commit claims only</span> <code>.git</code>.</span></li>
+      <li><h3>Commit</h3><span class="who"><span class="id">Setelah Anda setuju. Commit hanya meng-claim</span><span class="en">After you approve. A commit claims only</span> <code>.git</code>.</span></li>
     </ol>
   </section>
 
@@ -225,7 +225,7 @@ footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line)
         <ul>
           <li><span class="id">Edit,</span><span class="en">Edits,</span> <code>git reset/checkout/stash</code>, <code>git add -A</code>, <code>rm</code> <span class="id">pada file dirty agent lain ditolak.</span><span class="en">on another agent's dirty files are denied.</span></li>
           <li><code>ambil alih</code> <span class="id">membuka semua;</span><span class="en">(take over) unlocks all;</span> <code>ambil alih punya codex</code> <span class="id">hanya file Codex.</span><span class="en">unlocks only Codex files.</span></li>
-          <li><span class="id">Vault catatan bersama bisa bebas kunci lewat file penanda yang hanya bisa dibuat dengan takeover dari Anda.</span><span class="en">A shared note vault can be exempt through a marker file that only your takeover can create.</span></li>
+          <li><span class="id">Vault catatan bersama bisa bebas dirty lock lewat marker file yang hanya bisa dibuat dengan takeover dari Anda.</span><span class="en">A shared note vault can be exempt through a marker file that only your takeover can create.</span></li>
         </ul>
       </div>
       <div class="rule"><h3><span class="id">Hemat token</span><span class="en">Saving tokens</span></h3>
@@ -271,7 +271,7 @@ const JOBS = [
   {role: 'main', job: {id: 'Implementasi fitur', en: 'Feature implementation'}, note: {id: 'Brief dengan file pasti, batasan, dan cek yang harus jalan.', en: 'A brief with exact files, limits, and the checks to run.'}},
   {role: 'main', job: {id: 'Debugging rutin', en: 'Routine debugging'}, note: {id: 'Gagal 2× pada masalah yang sama: berhenti dan lapor.', en: 'Two failures on the same problem: stop and report.'}},
   {role: 'main', job: {id: 'Menulis dan menjalankan test', en: 'Writing and running tests'}, note: {id: 'Orchestrator tetap menjalankan cek akhir sendiri.', en: 'The orchestrator still runs the final checks itself.'}},
-  {role: 'light', job: {id: 'Scan file, cari referensi', en: 'File scan, finding references'}, note: {id: '1–2 lookup cukup rg atau codebase-memory di sesi utama.', en: 'One or two lookups: rg or codebase-memory in the main session.'}},
+  {role: 'light', job: {id: 'Scan file, cari referensi', en: 'File scan, finding references'}, note: {id: '1–2 lookup cukup rg atau codebase-memory di main session.', en: 'One or two lookups: rg or codebase-memory in the main session.'}},
   {role: 'light', job: {id: 'Riset web', en: 'Web research'}, note: {id: 'Read-only. Klaim penting dicek ulang oleh orchestrator.', en: 'Read-only. The orchestrator checks important claims again.'}},
   {role: 'self', job: {id: 'Edit kecil ≤ 30 baris di satu file', en: 'Small edit, 30 lines or less in one file'}, note: {id: 'Tidak didelegasikan: brief akan lebih panjang dari editnya.', en: 'Not delegated: the brief would be longer than the edit.'}},
   {role: 'light', job: {id: 'Commit setelah review', en: 'Commit after review'}, note: {id: 'Commit-only worker, setelah Anda setuju dan test lulus.', en: 'A commit-only worker, after your approval and passing tests.'}}
@@ -309,7 +309,7 @@ function setLang(next) {
   lang = next === 'en' ? 'en' : 'id';
   document.documentElement.dataset.lang = lang;
   document.documentElement.lang = lang;
-  document.title = lang === 'en' ? 'Agent Role Map' : 'Peta Peran Agent';
+  document.title = lang === 'en' ? 'Agent Role Map' : 'Peta Role Agent';
   for (const b of document.querySelectorAll('.lang button')) b.setAttribute('aria-pressed', String(b.dataset.lang === lang));
   try { localStorage.setItem('role-map-lang', lang); } catch {}
   render();
