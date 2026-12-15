@@ -176,7 +176,8 @@ export function createCoord(cwd, statePath = null) {
   const conflict = (state, id, worktree, scopes, parentId = state.tasks[id]?.parent) => {
     for (const t of Object.values(state.tasks)) {
       if (t.id === id) continue;
-      const mine = [...(t.id === parentId ? [] : t.scopes), ...Object.values(t.ephemeral).flat()];
+      // A worker never conflicts with its own parent, including the parent's in-flight shell claim that launched the bridge.
+      const mine = t.id === parentId ? [] : [...t.scopes, ...Object.values(t.ephemeral).flat()];
       for (const s of scopes) { const hit = mine.find(m => overlaps(m, s)); if (hit) return {task: t.id, scope: hit, wanted: s}; }
     }
     return null;

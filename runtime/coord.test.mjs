@@ -74,6 +74,15 @@ test('Scoped worker cannot write outside scope or invoke a shell writer',()=>{
  assert.throws(()=>coord.parent({session:'worker-native',agent:'codex',worktree:canonical(a)}),{code:'PARENT_UNAUTHORIZED'});
  coord.release('worker');end('claude','parent');
 });
+test('Worker ignores the in-flight shell claim of its own parent but not of another task',()=>{
+ coord.session({session:'eph-parent',agent:'claude',worktree:canonical(a)});
+ const parent=sessionTaskId('claude','eph-parent'),parentIdentity={session:'eph-parent',agent:'claude',worktree:canonical(a)};
+ coord.claim(parent,{agent:'claude',session:'eph-parent',pid:process.pid},canonical(a),[canonical(a)],'bridge-call',true);
+ const scopes=[canonical(path.join(a,'eph.txt'))];
+ assert.doesNotThrow(()=>coord.open({id:'eph-worker',parent,parentIdentity,agent:'codex',mode:'write',worktree:canonical(a),scopes,fixed:true}));
+ assert.throws(()=>coord.open({id:'eph-stranger',agent:'codex',mode:'write',worktree:canonical(a),scopes}),{code:'SCOPE_CONFLICT'});
+ coord.release('eph-worker');coord.release(parent);end('claude','eph-parent');
+});
 test('Read-only workers cannot write; invalid delegated task fails closed',()=>{
  coord.open({id:'read-worker',agent:'codex',mode:'read',worktree:canonical(a)});
  const env={AGENT_COLLAB_DELEGATED:'1',AGENT_COLLAB_TASK_ID:'read-worker',AGENT_COLLAB_MODE:'read',AGENT_COLLAB_WORKER_PID:String(process.pid)};
