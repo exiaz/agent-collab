@@ -35,5 +35,5 @@ Bump `version` in `package.json` in the same change: major for a breaking change
 
 ## Git
 
-- Commit only when the user asks. Push only when the user asks; this repository is public.
+- Commit under the auto-commit rule in `docs/AGENT_WORKFLOW.md` ("Commit rules") or when the user asks. Push only when the user asks; this repository is public.
 - Do not commit files from other sessions that you did not change.

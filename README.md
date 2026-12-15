@@ -25,8 +25,8 @@ When you use several coding agents, they do not know about each other. One agent
 
 | Role | Claude | Codex | Antigravity |
 |---|---|---|---|
-| Orchestrator: plan, brief, read diffs, test, commit | Opus · Medium | `gpt-6.2-astra` · Medium | `gemini-4-neon-medium` |
-| Collaborator: read-only second opinion, other provider | Opus · Medium | `gpt-6.2-astra` · Medium | `gemini-4-neon-medium` |
+| Orchestrator: plan, brief, read diffs, test, commit | Opus · Medium | `gpt-6.3-astra` · Medium | `gemini-4-neon-medium` |
+| Collaborator: read-only second opinion, other provider | Opus · Medium | `gpt-6.3-astra` · Medium | `gemini-4-neon-medium` |
 | Main worker: implementation, debugging, tests | Sonnet · Medium | `gpt-6.2-sol` · Medium | `gemini-4-hydrogen-medium` |
 | Light worker: scans, search, small edits, commits | Haiku · Low | `gpt-6.1-terra` · Low | `gemini-4-hydrogen-low` |
 
@@ -44,6 +44,8 @@ Model names change over time. Edit the tables in `docs/AGENT_WORKFLOW.md` and th
 | A worker tries to push, reset, or delegate again | Denied |
 | An orchestrator tries to remove a dirty or unmerged worktree, or the active checkout | Denied (`UNSAFE_WORKTREE`). Workers are always denied. |
 | A quota is at 70 / 90 / 95% | The agent gets an `[agent-collab:quota]` note |
+
+Commits: the orchestrator commits its own verified changes locally without a question (files staged by path, checks passed, no file that was dirty before it started) and reports only the hash. A push always needs your request. Details: [docs/AGENT_WORKFLOW.md](docs/AGENT_WORKFLOW.md), "Commit rules".
 
 Delegation is off by default. It is on for one turn when your prompt asks for it ("use a worker", "delegate to codex", "gunakan haiku sebagai scanner", "pakai sol", "use codex for help"), or for a whole project when its `AGENTS.md` has the line `Standing delegation: enabled`. Details: [docs/PROTOCOL.md](docs/PROTOCOL.md).
 

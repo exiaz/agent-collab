@@ -132,11 +132,11 @@ footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line)
         <tbody>
           <tr><td><div class="role-name">Orchestrator</div><div class="role-job"><span class="id">Plan, brief, baca diff, build, test, commit</span><span class="en">Plans, writes briefs, reads diffs, builds, tests, commits</span></div></td>
             <td><span class="model claude">Opus 5.5</span><span class="eff">Medium · <span class="id">sesi utama</span><span class="en">main session</span></span></td>
-            <td><span class="model codex">gpt-6.2-astra</span><span class="eff">Medium</span></td>
+            <td><span class="model codex">gpt-6.3-astra</span><span class="eff">Medium</span></td>
             <td><span class="model agy">gemini-4-neon-medium</span><span class="eff"><span class="id">atau Orchestrator bawaan (Neon + Hydrogen)</span><span class="en">or the built-in Orchestrator (Neon + Hydrogen)</span></span></td></tr>
           <tr><td><div class="role-name">Collaborator</div><div class="role-job"><span class="id">Second opinion plan dan diff, read-only, beda provider</span><span class="en">Second opinion on plans and diffs, read-only, other provider</span></div></td>
             <td><span class="model claude">Opus 5.5</span><span class="eff">Medium</span></td>
-            <td><span class="model codex">gpt-6.2-astra</span><span class="eff">Medium</span></td>
+            <td><span class="model codex">gpt-6.3-astra</span><span class="eff">Medium</span></td>
             <td><span class="model agy">gemini-4-neon-medium</span><span class="eff"><span class="id">High hanya untuk audit besar</span><span class="en">High only for a large audit</span></span></td></tr>
           <tr><td><div class="role-name">Main worker</div><div class="role-job"><span class="id">Implementasi, debugging, test</span><span class="en">Implementation, debugging, tests</span></div></td>
             <td><span class="model claude">Sonnet 5.5</span><span class="eff">Medium · agent <code>worker</code></span></td>
@@ -248,7 +248,7 @@ footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line)
 <script>
 const PROV = {
   claude: {name: 'Claude', orch: 'Opus 5.5', main: 'Sonnet 5.5', light: 'Haiku 5.5', collab: 'Opus 5.5'},
-  codex: {name: 'Codex', orch: 'gpt-6.2-astra', main: 'gpt-6.2-sol', light: 'gpt-6.1-terra', collab: 'gpt-6.2-astra'},
+  codex: {name: 'Codex', orch: 'gpt-6.3-astra', main: 'gpt-6.2-sol', light: 'gpt-6.1-terra', collab: 'gpt-6.3-astra'},
   agy: {name: 'Antigravity', orch: 'gemini-4-neon-medium', main: 'gemini-4-hydrogen-medium', light: 'gemini-4-hydrogen-low', collab: 'gemini-4-neon-medium'}
 };
 const ORDER = ['claude', 'codex', 'agy'];

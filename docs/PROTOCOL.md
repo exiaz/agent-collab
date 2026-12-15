@@ -40,7 +40,7 @@ node "{{COLLAB_DIR}}/runtime/delegate.mjs" --to claude|codex|antigravity --mode 
 
 ## Commits and pushes
 
-- A non-delegated orchestrator may create a new commit or normal push after worker claims release and the user approves.
+- A non-delegated orchestrator may create a new local commit after worker claims release, under the auto-commit rule in `AGENT_WORKFLOW.md` ("Commit rules") or after the user approves. A normal push always needs an explicit user request. The guard denies `git commit --amend`, and `DIRTY_FILE_OWNED` denies staging files of another session; files that the user changed by hand are not tracked, so the session must not stage a file that was dirty before it first edited it.
 - Read and write workers must not commit or push, except a commit-only worker (`--mode write --commit --scope FILE,... --model haiku|gpt-6.1-terra --effort low`) under the "Commit-only work" section of `AGENT_WORKFLOW.md`. `guard.mjs` restricts commit workers to `git status`, `git diff`, `git rev-parse`, scoped `git add`, and one new `git commit`. In a project with a project-local guard, the global bridge rejects `--commit`; use a native same-provider subagent there.
 
 ## Worktree removal

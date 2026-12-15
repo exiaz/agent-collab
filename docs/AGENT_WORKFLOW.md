@@ -8,8 +8,8 @@ This file is a selection guide only. It never authorizes delegation. Delegation 
 
 | Role | Claude | Codex | Antigravity |
 |---|---|---|---|
-| Orchestrator: plan, write briefs, read diffs, build, test, commit | Opus · Medium | `gpt-6.2-astra` · Medium | `gemini-4-neon-medium`, or native Orchestrator (Neon plans, Hydrogen executes) |
-| Collaborator: second opinion, read-only | Opus · Medium | `gpt-6.2-astra` · Medium | `gemini-4-neon-medium` (`-high` only for a large audit or design) |
+| Orchestrator: plan, write briefs, read diffs, build, test, commit | Opus · Medium | `gpt-6.3-astra` · Medium | `gemini-4-neon-medium`, or native Orchestrator (Neon plans, Hydrogen executes) |
+| Collaborator: second opinion, read-only | Opus · Medium | `gpt-6.3-astra` · Medium | `gemini-4-neon-medium` (`-high` only for a large audit or design) |
 | Main worker: implementation, debugging, tests | Sonnet · Medium | `gpt-6.2-sol` · Medium | `gemini-4-hydrogen-medium` |
 | Light worker: scan files, search the web, small edits, commit-only | Haiku · Low | `gpt-6.1-terra` · Low | `gemini-4-hydrogen-low` |
 
@@ -27,7 +27,7 @@ This file is a selection guide only. It never authorizes delegation. Delegation 
 4. Implement with the main worker. Give it a brief with exact files, constraints, acceptance criteria, and checks. Ask for a report of about 300 words or less.
 5. The orchestrator reads the real diff, builds, and runs the tests.
 6. If the task is high-risk, ask one collaborator to review the diff.
-7. The orchestrator commits after the user approves.
+7. The orchestrator commits under the auto-commit rule (see "Commit rules") or after the user approves.
 
 Do not delegate a change of about 30 lines or less in one file, or work that needs live context that only the orchestrator has.
 
@@ -125,9 +125,14 @@ Keep Antigravity native Plan-to-Execute (`exit_plan_mode`) for native orchestrat
 - Put the diff or the exact file list in the prompt. Ask for a short report. Keep the timeout short.
 - Terms: the Antigravity terms permit calling the unmodified CLI headless or as a tool or subagent from another harness. They prohibit the use of Antigravity OAuth tokens in other software. Never copy or share the auth files of any agent. Plan limits of all three providers assume ordinary individual use: do not run unattended loops on them.
 
+## Commit rules
+
+- Auto-commit: a top-level session (orchestrator or planner) creates a new local commit of its own verified work without a separate question when all of these are true: the session or its workers made every staged change (or it received the files through `coord.mjs handoff`); it stages each file by path (never `git add -A`, `-u`, `.`, or `git commit -a`); no staged file had uncommitted changes before the session first edited it; it read the diff and the relevant checks passed; and no project rule or user instruction forbids commits. A direct user request to commit also permits a commit. Otherwise ask the user. Workers do not commit, except a commit-only worker. Push, merge, rebase, amend, reset, branch switch and deploy still need an explicit user request.
+- Do not write a commit-message proposal in chat. After a commit, report only the short hash and the subject line.
+
 ## Commit-only work
 
-Use this section for commit-only work after user approval, passing tests, and the orchestrator diff review:
+Use this section for commit-only work that the auto-commit rule or the user permits, after passing tests and the orchestrator diff review:
 
 - Use a native same-provider subagent when possible (required in a project with its own local guard).
 - For a cross-provider commit worker in other projects, use `node delegate.mjs --to claude|codex --mode write --commit --scope FILE,... --model haiku|gpt-6.1-terra --effort low --prompt-file FILE`.

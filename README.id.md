@@ -25,8 +25,8 @@ Kalau Anda memakai beberapa coding agent sekaligus, mereka tidak saling tahu. Sa
 
 | Role | Claude | Codex | Antigravity |
 |---|---|---|---|
-| Orchestrator: plan, brief, baca diff, test, commit | Opus · Medium | `gpt-6.2-astra` · Medium | `gemini-4-neon-medium` |
-| Collaborator: second opinion read-only, provider lain | Opus · Medium | `gpt-6.2-astra` · Medium | `gemini-4-neon-medium` |
+| Orchestrator: plan, brief, baca diff, test, commit | Opus · Medium | `gpt-6.3-astra` · Medium | `gemini-4-neon-medium` |
+| Collaborator: second opinion read-only, provider lain | Opus · Medium | `gpt-6.3-astra` · Medium | `gemini-4-neon-medium` |
 | Main worker: implementasi, debugging, test | Sonnet · Medium | `gpt-6.2-sol` · Medium | `gemini-4-hydrogen-medium` |
 | Light worker: scan, cari, edit kecil, commit | Haiku · Low | `gpt-6.1-terra` · Low | `gemini-4-hydrogen-low` |
 
@@ -44,6 +44,8 @@ Nama model bisa berubah. Sesuaikan tabel di `docs/AGENT_WORKFLOW.md` dan file di
 | Worker mencoba push, reset, atau mendelegasikan lagi | Ditolak |
 | Orchestrator mencoba menghapus worktree yang kotor atau belum di-merge, atau checkout aktif | Ditolak (`UNSAFE_WORKTREE`). Worker selalu ditolak. |
 | Kuota di 70 / 90 / 95% | Agent mendapat pesan `[agent-collab:quota]` |
+
+Commit: orchestrator meng-commit perubahannya sendiri yang sudah diverifikasi secara lokal tanpa bertanya (file di-stage per path, check lulus, tidak ada file yang sudah kotor sebelum ia mulai) dan hanya melaporkan hash-nya. Push selalu butuh permintaan Anda. Detail: [docs/AGENT_WORKFLOW.md](docs/AGENT_WORKFLOW.md), "Commit rules".
 
 Delegasi mati secara default. Delegasi aktif untuk satu turn kalau prompt Anda memintanya ("delegasikan", "gunakan haiku sebagai scanner", "pakai sol", "use codex as reviewer"), atau untuk satu project kalau `AGENTS.md` project itu berisi baris `Standing delegation: enabled`. Detail: [docs/PROTOCOL.md](docs/PROTOCOL.md).
 
