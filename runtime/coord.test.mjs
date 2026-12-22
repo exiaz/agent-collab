@@ -718,7 +718,7 @@ test('Dirty-file ownership blocks cross-turn edits on mixed-case Windows paths u
   hook('antigravity',{conversationId:'ag-luna',workspacePaths:[r],fullyIdle:true},'Stop');
   const ss=cl('cl-luna','x',{},{cwd:r},'SessionStart');
   assert.match(ss.hookSpecificOutput?.additionalContext??'',/Uncommitted dirty files by other sessions: antigravity \(1: Luna Installer\/src\/App\.cs\)/i);
-  const hit=cl('cl-luna','Edit',{file_path:path.join(r,'luna installer','src','app.cs')},{cwd:r});
+  const hit=cl('cl-luna','Edit',{file_path:process.platform==='win32'?path.join(r,'luna installer','src','app.cs'):appCs},{cwd:r}); // only Windows paths ignore case
   assert.equal(denied(hit),true);
   assert.match(hit.hookSpecificOutput?.permissionDecisionReason??'',/DIRTY_FILE_OWNED/);
   assert.equal(denied(cl('cl-luna','Edit',{file_path:themeCs},{cwd:r})),false);
@@ -829,31 +829,31 @@ test('Antigravity auto-probe prevents recursion, fails closed on bad binary, and
  mkdirSync(agyDir,{recursive:true});
  const mockExe=path.join(agyDir,'agy.exe');
  writeFileSync(mockExe,'not-a-valid-pe');
+ // The probe fingerprint reads ~/.gemini/config/hooks.json: use a mock home, so the test does not need Antigravity on this machine.
+ const mockHome=path.join(base,'mock-agy-home'),hooksFile=path.join(mockHome,'.gemini','config','hooks.json');
+ mkdirSync(path.dirname(hooksFile),{recursive:true});writeFileSync(hooksFile,'{}');
  const prompt=path.join(a,'ag-auto.txt');writeFileSync(prompt,'Read-only check.');
  const proof=path.join(base,'state','antigravity-worker-probe.json');
  coord.session({agent:'claude',session:'ag-auto-parent',worktree:canonical(a),delegationAuthorized:true});
  try{
-  const rec=spawnSync(process.execPath,[path.join(runtime,'delegate.mjs'),'--to','antigravity','--mode','read','--cwd',a,'--prompt-file',prompt],{encoding:'utf8',windowsHide:true,env:{...process.env,LOCALAPPDATA:mockLocal,AGENT_COLLAB_DELEGATED:'',AGENT_COLLAB_AUTO_PROBE:'1',AGENT_COLLAB_NATIVE_AGENT:'claude',AGENT_COLLAB_NATIVE_SESSION_ID:'ag-auto-parent'}});
+  const rec=spawnSync(process.execPath,[path.join(runtime,'delegate.mjs'),'--to','antigravity','--mode','read','--cwd',a,'--prompt-file',prompt],{encoding:'utf8',windowsHide:true,env:{...process.env,LOCALAPPDATA:mockLocal,USERPROFILE:mockHome,HOME:mockHome,AGENT_COLLAB_DELEGATED:'',AGENT_COLLAB_AUTO_PROBE:'1',AGENT_COLLAB_NATIVE_AGENT:'claude',AGENT_COLLAB_NATIVE_SESSION_ID:'ag-auto-parent'}});
   assert.equal(rec.status,1);
   assert.equal(JSON.parse(rec.stdout).code,'AGY_PROBE_REQUIRED');
   assert.equal(existsSync(proof+'.lock'),false);
 
-  const failed=spawnSync(process.execPath,[path.join(runtime,'delegate.mjs'),'--to','antigravity','--mode','read','--cwd',a,'--prompt-file',prompt],{encoding:'utf8',windowsHide:true,env:{...process.env,LOCALAPPDATA:mockLocal,AGENT_COLLAB_DELEGATED:'',AGENT_COLLAB_NATIVE_AGENT:'claude',AGENT_COLLAB_NATIVE_SESSION_ID:'ag-auto-parent'}});
+  const failed=spawnSync(process.execPath,[path.join(runtime,'delegate.mjs'),'--to','antigravity','--mode','read','--cwd',a,'--prompt-file',prompt],{encoding:'utf8',windowsHide:true,env:{...process.env,LOCALAPPDATA:mockLocal,USERPROFILE:mockHome,HOME:mockHome,AGENT_COLLAB_DELEGATED:'',AGENT_COLLAB_NATIVE_AGENT:'claude',AGENT_COLLAB_NATIVE_SESSION_ID:'ag-auto-parent'}});
   assert.equal(failed.status,1);
   assert.equal(JSON.parse(failed.stdout).code,'AGY_PROBE_FAILED');
   assert.equal(existsSync(proof+'.lock'),false);
 
   const binStat=statSync(mockExe);
   const h=v=>createHash('sha256').update(v).digest('hex');
-  const hooksFile=path.join(process.env.USERPROFILE||process.env.HOME,'.gemini','config','hooks.json');
-  if(existsSync(hooksFile)){
-   const rtHashes=['guard','coord','policy','paths','workspace','delegate','usage'].map(n=>h(readFileSync(path.join(runtime,n+'.mjs'))));
-   const fp=h(JSON.stringify([mockExe,binStat.size,binStat.mtimeMs,h(readFileSync(hooksFile)),...rtHashes]));
-   writeFileSync(proof,JSON.stringify({fingerprint:fp,status:'passed',task:'peer-probe',verifiedAt:new Date().toISOString()}));
-   // With AGENT_COLLAB_AUTO_PROBE=1, a valid proof still passes the probe gate (fails only later when spawning fake agy.exe).
-   const peerOk=spawnSync(process.execPath,[path.join(runtime,'delegate.mjs'),'--to','antigravity','--mode','read','--cwd',a,'--prompt-file',prompt],{encoding:'utf8',windowsHide:true,env:{...process.env,LOCALAPPDATA:mockLocal,AGENT_COLLAB_DELEGATED:'',AGENT_COLLAB_AUTO_PROBE:'1',AGENT_COLLAB_NATIVE_AGENT:'claude',AGENT_COLLAB_NATIVE_SESSION_ID:'ag-auto-parent'}});
-   assert.notEqual(JSON.parse(peerOk.stdout).code,'AGY_PROBE_REQUIRED');
-  }
+  const rtHashes=['guard','coord','policy','paths','workspace','delegate','usage'].map(n=>h(readFileSync(path.join(runtime,n+'.mjs'))));
+  const fp=h(JSON.stringify([mockExe,binStat.size,binStat.mtimeMs,h(readFileSync(hooksFile)),...rtHashes]));
+  writeFileSync(proof,JSON.stringify({fingerprint:fp,status:'passed',task:'peer-probe',verifiedAt:new Date().toISOString()}));
+  // With AGENT_COLLAB_AUTO_PROBE=1, a valid proof still passes the probe gate (fails only later when spawning fake agy.exe).
+  const peerOk=spawnSync(process.execPath,[path.join(runtime,'delegate.mjs'),'--to','antigravity','--mode','read','--cwd',a,'--prompt-file',prompt],{encoding:'utf8',windowsHide:true,env:{...process.env,LOCALAPPDATA:mockLocal,USERPROFILE:mockHome,HOME:mockHome,AGENT_COLLAB_DELEGATED:'',AGENT_COLLAB_AUTO_PROBE:'1',AGENT_COLLAB_NATIVE_AGENT:'claude',AGENT_COLLAB_NATIVE_SESSION_ID:'ag-auto-parent'}});
+  assert.notEqual(JSON.parse(peerOk.stdout).code,'AGY_PROBE_REQUIRED');
  }finally{
   rmSync(proof,{force:true});rmSync(proof+'.lock',{recursive:true,force:true});
   end('claude','ag-auto-parent');

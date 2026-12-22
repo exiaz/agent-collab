@@ -398,7 +398,7 @@ try {
       const paths = targets.map(p => canonical(path.resolve(cwd, p)));
       if (paths.some(p => /(?:^|\/)\.git(?:\/|$)/.test(p))) deny('PROTECTED_PATH', 'Do not edit Git metadata.');
       if (worker && paths.some(p => /(?:^|\/)(?:\.agents|\.claude|\.codex|\.gemini|\.agent-collab)(?:\/|$)/.test(p))) deny('PROTECTED_PATH', 'Workers cannot modify agent configuration.');
-      const standingTargets = paths.filter(p => STANDING_FILES.has(path.basename(p)));
+      const standingTargets = paths.filter(p => STANDING_FILES.has(path.basename(p).toLowerCase()));
       if (standingTargets.length) {
         if (worker) deny('PROTECTED_PATH', 'Workers and native subagents cannot modify AGENTS.md, CLAUDE.md or GEMINI.md.');
         if (collectStrings(args).some(hasStandingMarkerText) && standingTargets.some(p => !fileHasStandingMarkerText(p))) deny('STANDING_GRANT_PROTECTED', 'Only the user may add a standing-delegation marker. Ask the user to add it manually.');
