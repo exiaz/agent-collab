@@ -39,7 +39,7 @@ const HELP = `Usage: node install/install.mjs [options]
   (no option)        Dry run: show what would change. Writes nothing.
   --apply            Write the changes (with backups).
   --skills           Also install the bundled skills and link them to each agent.
-  --set-models       Also set the Claude default model to Opus and the effort levels.
+  --set-models       Also set the Claude default model to Opus 5.6 and the effort levels.
   --keep-docs        Keep an existing AGENT_WORKFLOW.md and PROTOCOL.md in the runtime folder
                      (for machines with their own notes in those files).
   --agents LIST      Only these agents, for example --agents claude,codex.
@@ -229,8 +229,8 @@ export function run(argv, log = console.log) {
       const s = readJson(file, {});
       s.hooks = mergeHooks(s.hooks, claudeHooks(collab));
       if (opt.setModels) {
-        s.model = 'opus';
-        s.modelSettings = {...(s.modelSettings || {}), 'claude-opus-5-5': {effortLevel: 'medium'}, 'claude-sonnet-5-5': {effortLevel: 'medium'}, 'claude-haiku-5-5': {effortLevel: 'low'}};
+        s.model = 'claude-opus-5-6'; // Full ID: the opus alias still means Opus 5.5 before Claude Code 2.1.354.
+        s.modelSettings = {...(s.modelSettings || {}), 'claude-opus-5-6': {effortLevel: 'medium'}, 'claude-sonnet-5-6': {effortLevel: 'medium'}, 'claude-haiku-5-5': {effortLevel: 'low'}};
       }
       write(file, JSON.stringify(s, null, 2) + '\n', 'guard hooks');
     });

@@ -120,7 +120,7 @@ footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line)
     </div>
     <h1><span class="id">Peta Role Agent</span><span class="en">Agent Role Map</span></h1>
     <p class="lede"><span class="id">Siapa mengerjakan apa, dengan model dan effort apa, dan ke mana pekerjaan pindah saat kuota menipis. Berlaku global untuk semua project.</span><span class="en">Who does what, with which model and effort, and where work moves when a quota runs low. Applies globally to every project.</span></p>
-    <div class="meta"><span><span class="id">Sumber</span><span class="en">Source</span>: ~/.agent-collab/AGENT_WORKFLOW.md</span><span><span class="id">Per 28 Nov 2026</span><span class="en">As of 28 Nov 2026</span></span></div>
+    <div class="meta"><span><span class="id">Sumber</span><span class="en">Source</span>: ~/.agent-collab/AGENT_WORKFLOW.md</span><span><span class="id">Per 22 Des 2026</span><span class="en">As of 22 Dec 2026</span></span></div>
   </header>
 
   <section aria-labelledby="h-roles">
@@ -133,15 +133,15 @@ footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line)
         <thead><tr><th>Role</th><th><span class="prov claude"><span class="dot"></span>Claude</span></th><th><span class="prov codex"><span class="dot"></span>Codex</span></th><th><span class="prov agy"><span class="dot"></span>Antigravity</span></th></tr></thead>
         <tbody>
           <tr><td><div class="role-name">Orchestrator</div><div class="role-job"><span class="id">Plan, brief, baca diff, build, test, commit</span><span class="en">Plans, writes briefs, reads diffs, builds, tests, commits</span></div></td>
-            <td><span class="model claude">Opus 5.5</span><span class="eff">Medium · <span class="id">main session</span><span class="en">main session</span></span></td>
+            <td><span class="model claude">Opus 5.6</span><span class="eff">Medium · <span class="id">main session</span><span class="en">main session</span></span></td>
             <td><span class="model codex">gpt-6.3-astra</span><span class="eff">Medium</span></td>
             <td><span class="model agy">gemini-4-neon-medium</span><span class="eff"><span class="id">atau Orchestrator bawaan (Neon + Hydrogen)</span><span class="en">or the built-in Orchestrator (Neon + Hydrogen)</span></span></td></tr>
           <tr><td><div class="role-name">Collaborator</div><div class="role-job"><span class="id">Second opinion plan dan diff, read-only, beda provider</span><span class="en">Second opinion on plans and diffs, read-only, other provider</span></div></td>
-            <td><span class="model claude">Opus 5.5</span><span class="eff">Medium</span></td>
+            <td><span class="model claude">Opus 5.6</span><span class="eff">Medium</span></td>
             <td><span class="model codex">gpt-6.3-astra</span><span class="eff">Medium</span></td>
             <td><span class="model agy">gemini-4-neon-medium</span><span class="eff"><span class="id">High hanya untuk audit besar</span><span class="en">High only for a large audit</span></span></td></tr>
           <tr><td><div class="role-name">Main worker</div><div class="role-job"><span class="id">Implementasi, debugging, test</span><span class="en">Implementation, debugging, tests</span></div></td>
-            <td><span class="model claude">Sonnet 5.5</span><span class="eff">Medium · agent <code>worker</code></span></td>
+            <td><span class="model claude">Sonnet 5.6</span><span class="eff">Medium · agent <code>worker</code></span></td>
             <td><span class="model codex">gpt-6.2-sol</span><span class="eff">Medium · agent <code>worker</code></span></td>
             <td><span class="model agy">gemini-4-hydrogen-medium</span><span class="eff">Medium</span></td></tr>
           <tr><td><div class="role-name">Light worker</div><div class="role-job"><span class="id">Scan file, cari referensi, web, edit kecil, commit</span><span class="en">File scans, finding references, web search, small edits, commits</span></div></td>
@@ -249,7 +249,7 @@ footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line)
 
 <script>
 const PROV = {
-  claude: {name: 'Claude', orch: 'Opus 5.5', main: 'Sonnet 5.5', light: 'Haiku 5.5', collab: 'Opus 5.5'},
+  claude: {name: 'Claude', orch: 'Opus 5.6', main: 'Sonnet 5.6', light: 'Haiku 5.5', collab: 'Opus 5.6'},
   codex: {name: 'Codex', orch: 'gpt-6.3-astra', main: 'gpt-6.2-sol', light: 'gpt-6.1-terra', collab: 'gpt-6.3-astra'},
   agy: {name: 'Antigravity', orch: 'gemini-4-neon-medium', main: 'gemini-4-hydrogen-medium', light: 'gemini-4-hydrogen-low', collab: 'gemini-4-neon-medium'}
 };

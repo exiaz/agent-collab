@@ -59,7 +59,7 @@ cd agent-collab
 node install/install.mjs            # dry run: hanya menampilkan rencana
 node install/install.mjs --apply    # pasang
 node install/install.mjs --apply --skills       # sekalian pasang skill bawaan
-node install/install.mjs --apply --set-models   # sekalian set Claude ke Opus effort medium
+node install/install.mjs --apply --set-models   # sekalian set Claude ke Opus 5.6 effort medium (pakai Claude Code 2.1.354 atau lebih baru)
 node install/install.mjs --apply --keep-docs    # update, tapi pertahankan AGENT_WORKFLOW.md dan PROTOCOL.md milik Anda
 ```
 

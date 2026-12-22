@@ -119,3 +119,15 @@ test('--keep-docs keeps local workflow and protocol files', () => {
   assert.equal(run(['--home', home, '--apply'], quiet), 0);
   assert.notEqual(read(path.join(collab, 'PROTOCOL.md')), 'my local notes');
 });
+
+test('--set-models sets the Claude default model and keeps other model settings', () => {
+  const home = tmpHome(); const file = path.join(home, '.claude', 'settings.json');
+  fs.mkdirSync(path.dirname(file));
+  fs.writeFileSync(file, JSON.stringify({model: 'opus', modelSettings: {'claude-opus-5-5': {effortLevel: 'high'}}}));
+  assert.equal(run(['--home', home, '--apply'], quiet), 0);
+  assert.equal(JSON.parse(read(file)).model, 'opus');
+  assert.equal(run(['--home', home, '--apply', '--set-models'], quiet), 0);
+  const s = JSON.parse(read(file));
+  assert.equal(s.model, 'claude-opus-5-6');
+  assert.deepEqual(s.modelSettings, {'claude-opus-5-5': {effortLevel: 'high'}, 'claude-opus-5-6': {effortLevel: 'medium'}, 'claude-sonnet-5-6': {effortLevel: 'medium'}, 'claude-haiku-5-5': {effortLevel: 'low'}});
+});

@@ -59,7 +59,7 @@ cd agent-collab
 node install/install.mjs            # dry run: shows what would change
 node install/install.mjs --apply    # install
 node install/install.mjs --apply --skills       # also install the bundled skills
-node install/install.mjs --apply --set-models   # also set Claude to Opus with medium effort
+node install/install.mjs --apply --set-models   # also set Claude to Opus 5.6 with medium effort (use Claude Code 2.1.354 or newer)
 node install/install.mjs --apply --keep-docs    # update, but keep your own AGENT_WORKFLOW.md and PROTOCOL.md
 ```
 
