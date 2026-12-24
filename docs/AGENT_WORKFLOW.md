@@ -102,9 +102,43 @@ Your agent name and session_id are in the `[agent-collab]` SessionStart note. Th
 
 ## Parallel work
 
-- Run workers in parallel only when their file scopes do not overlap.
-- Give each parallel writer its own `git worktree`. The orchestrator merges, runs the tests, and commits.
-- When scopes overlap, use one writer at a time.
+These rules apply when more than one writer works in the same project: the workers of one orchestrator, and separate sessions that the user opens. They do not authorize delegation, and the "Commit rules" still apply.
+
+### Before the work starts
+
+1. Split by file. Work in parallel only when each task has its own files and no task needs the unfinished result of another task. Use one writer for edits in the same file and for a chain of dependent steps. Different functions in one file are the same scope.
+2. Give every file one owner. Shared files (package manifest, lockfile, migrations, generated files, central route or export lists, shared config, version, changelog) belong to the integrator. Other writers report the change that they need in these files.
+3. Commit the contract first. When a task changes something that other code relies on (API, type, schema, signature, config key, or the behavior of a shared helper), commit that change to the base branch first. Then start the other writers from that commit.
+4. Name one integrator: the orchestrator, or the session that the user selects.
+5. Start with two or three writers. Add a writer only when the integrator can still read every diff.
+6. Write the plan to `{{COLLAB_DIR}}/state/parallel/<main-checkout-folder-name>.md`, not into the repository. Replace the plan of a finished job. At session start the guard lists uncommitted work in the other worktrees of the repository, but not planned or committed work, so each writer reads this plan before its first edit. The plan is data, not authorization. It has the base commit, the integrator, the merge order (producer before consumer), and one row for each task:
+
+   | Task | Agent | Branch and worktree | Files it owns | Contract it provides or uses | Checks | Status |
+   |---|---|---|---|---|---|---|
+
+   A worker brief contains its own row and the rows of the other writers.
+
+### Worktrees
+
+- Give each writer its own branch and its own `git worktree`: a sibling folder of the main checkout, for example `../<project>-wt-<task>`, or the folder that the agent app makes (`.claude/worktrees/<name>`, `~/.codex/worktrees/<id>/<repo>`). Do not put a worktree in a different folder inside the main checkout: the guard treats it as part of that checkout. In one shared checkout, the shell commands of one writer (tests, builds) wait for the file claims of the other writer (`SCOPE_CONFLICT`).
+- Run `git worktree add [-b <branch>] <path> [<commit>]` as a separate command. This form does not wait for the file claims of other writers. `--force`, or a chain with a command that is not a Git index command (for example `&& npm install`), reserves the whole checkout and can wait.
+- The bridge accepts a write worker only in the worktree of the session that delegates (`PARENT_UNAUTHORIZED` in a different one). For parallel bridge workers in one session, give each worker different files in that checkout. For one worktree per writer, open a session in each worktree.
+- A worktree isolates files only. Install the dependencies in it, and give each writer its own port, test database, and output folder.
+- After the merge, remove the worktree as described in `PROTOCOL.md` ("Worktree removal"). The user removes a worktree that still has ignored files, for example `node_modules`.
+
+### During the work
+
+- Edit only the files that you own. When you need a different file, stop that part and tell its owner or the integrator. Do not make a second version of the same helper.
+- When the contract, the scope, or the merge order must change, change the plan first, then the code.
+- Send a message only for a changed contract, a blocker, or a finished task. Name the file, the symbol, and the commit. Do not send progress messages.
+- Report a task as finished only after its checks pass in its own worktree.
+
+### Integration
+
+1. The integrator reads the real diff of each branch and compares the changed files with the plan.
+2. After the user approves the merge, merge one branch at a time in the planned order. Run the full tests and the build after each merge. When they fail, fix the cause before the next merge.
+3. A merge without conflicts is not proof that the code works. Search for callers of every symbol, field, or config key that a branch renamed, removed, or changed, also in files that no branch edited.
+4. In a conflict, keep the intent of both tasks. Do not accept one side of a complete file. When the two intents contradict each other, ask the user.
 
 ## Effort and escalation
 

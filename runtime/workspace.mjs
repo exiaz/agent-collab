@@ -6,6 +6,13 @@ export function workspace(cwd) {
   try { return canonical(execFileSync('git', ['rev-parse','--show-toplevel'], {cwd, encoding:'utf8', windowsHide:true, timeout:3000, stdio:['ignore','pipe','ignore']}).trim()); }
   catch { return canonical(cwd); }
 }
+// The other checkouts (main and linked worktrees) of the repository that owns root.
+export function otherWorktrees(root) {
+  try {
+    return execFileSync('git', ['worktree', 'list', '--porcelain', '-z'], {cwd: root, encoding: 'utf8', windowsHide: true, timeout: 3000, stdio: ['ignore', 'pipe', 'ignore']})
+      .split('\0').filter(f => f.startsWith('worktree ')).map(f => canonical(f.slice(9))).filter(p => p !== root);
+  } catch { return []; }
+}
 export function localGuard(root, agent) {
   const file = path.join(root, agent === 'codex' ? '.codex/hooks.json' : '.claude/settings.json');
   try {
@@ -73,6 +80,7 @@ export function gitDirtyFiles(worktree, targetPaths = null) {
       if (!entry || entry.length < 4) continue;
       const xy = entry.slice(0, 2);
       const rel = entry.slice(3);
+      if (/^\.claude\/worktrees\/[^/]+\/$/.test(rel)) continue; // A nested agent worktree owns its files itself.
       dirty.add(canonical(path.resolve(worktree, rel)));
       if (/[RC]/.test(xy)) {
         const oldRel = parts[++i];

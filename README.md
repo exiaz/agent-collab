@@ -43,6 +43,7 @@ Model names change over time. Edit the tables in `docs/AGENT_WORKFLOW.md` and th
 | An agent starts a subagent or another agent CLI without your permission | Denied (`EXPLICIT_DELEGATION_REQUIRED`) |
 | A worker tries to push, reset, or delegate again | Denied |
 | An orchestrator tries to remove a dirty or unmerged worktree, or the active checkout | Denied (`UNSAFE_WORKTREE`). Workers are always denied. |
+| A session starts while others work in different worktrees of the same repository | The agent gets a list of their uncommitted files |
 | A quota is at 70 / 90 / 95% | The agent gets an `[agent-collab:quota]` note |
 
 Commits: the orchestrator commits its own verified changes locally without a question (files staged by path, checks passed, no file that was dirty before it started) and reports only the hash. A push always needs your request. Details: [docs/AGENT_WORKFLOW.md](docs/AGENT_WORKFLOW.md), "Commit rules".

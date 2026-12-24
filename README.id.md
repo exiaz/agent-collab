@@ -43,6 +43,7 @@ Nama model bisa berubah. Sesuaikan tabel di `docs/AGENT_WORKFLOW.md` dan file di
 | Agent menjalankan subagent atau CLI agent lain tanpa izin Anda | Ditolak (`EXPLICIT_DELEGATION_REQUIRED`) |
 | Worker mencoba push, reset, atau mendelegasikan lagi | Ditolak |
 | Orchestrator mencoba menghapus worktree yang dirty atau belum di-merge, atau checkout aktif | Ditolak (`UNSAFE_WORKTREE`). Worker selalu ditolak. |
+| Sesi dimulai saat sesi lain bekerja di worktree berbeda dari repository yang sama | Agent mendapat daftar file mereka yang belum di-commit |
 | Kuota di 70 / 90 / 95% | Agent mendapat pesan `[agent-collab:quota]` |
 
 Commit: orchestrator meng-commit perubahannya sendiri yang sudah diverifikasi secara lokal tanpa bertanya (file di-stage per path, check lulus, tidak ada file yang sudah dirty sebelum ia mulai) dan hanya melaporkan hash-nya. Push selalu butuh permintaan Anda. Detail: [docs/AGENT_WORKFLOW.md](docs/AGENT_WORKFLOW.md), "Commit rules".

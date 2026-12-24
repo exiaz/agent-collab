@@ -3,7 +3,7 @@ import {appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync,
 import {createHash, randomUUID} from 'node:crypto';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {canonical, within} from './paths.mjs';
+import {canonical, within, isCheckout} from './paths.mjs';
 import {hasProjectStandingDelegation} from './policy.mjs';
 import {workspace, gitDirtyFiles} from './workspace.mjs';
 
@@ -19,14 +19,48 @@ const DIRTY_MAX_PER_WT = 200;
 const alive = pid => { if (!Number.isSafeInteger(pid) || pid <= 0) return false; try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 const sleep = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 export class CoordError extends Error { constructor(code, message) { super(message); this.code = code; } }
+// Windows can refuse to remove a folder while another process reads a file in it.
+const removeLock = folder => rmSync(folder, {recursive: true, force: true, maxRetries: 5, retryDelay: 20});
+// Windows reports EPERM instead of EEXIST for a folder that another process removes at this moment.
+export const lockTaken = e => e.code === 'EEXIST' || (process.platform === 'win32' && e.code === 'EPERM');
+// Remove a lock folder that a killed process left behind; true when the caller can try again at once. A process can be killed
+// at any step, also in this function, so no leftover may block for good: a folder without a live owner is abandoned after
+// 10 s, and after maxHeldMs (far longer than any real hold) the PID in it belongs to a different program.
+// The marker names the one abandoned lock (PID and time), so a late process cannot remove the lock of the next owner.
+export function clearAbandonedLock(folder, maxHeldMs) {
+  const abandoned = () => {
+    let since, owner = NaN;
+    try { since = statSync(folder).mtimeMs; } catch { return null; }
+    try { owner = Number(readFileSync(path.join(folder, 'owner'), 'utf8')); } catch {}
+    const held = Date.now() - since, known = Number.isSafeInteger(owner) && owner > 0;
+    return (known ? !alive(owner) || held > maxHeldMs : held > 10_000) ? `${known ? owner : 'none'}-${Math.round(since)}` : null;
+  };
+  const id = abandoned(), marker = n => `${folder}-recovery-${id}-${n}`;
+  if (!id) return false;
+  let n = 0;
+  for (;; n++) {
+    try { mkdirSync(marker(n)); break; }
+    catch (e) {
+      if (!lockTaken(e)) throw e;
+      let age = 0; try { age = Date.now() - statSync(marker(n)).mtimeMs; } catch {}
+      if (age < 10_000) return false; // Another process removes the lock now. An older marker is a leftover: use the next one.
+    }
+  }
+  try { if (abandoned() === id) removeLock(folder); } finally { for (let i = 0; i <= n; i++) removeLock(marker(i)); }
+  return true;
+}
 export const actorSession = (session, actor) => actor && session ? session + ':agent:' + actor : session;
 export const sessionTaskId = (agent, session) => `${agent}-${createHash('sha256').update(String(session)).digest('hex').slice(0, 10)}`;
 
 export function commonDir() { return fileURLToPath(new URL('../state/', import.meta.url)); }
 
-const scopeContains = (scope, target) => {
+// <checkout>/.claude/worktrees/<name> is a separate checkout, so a claim on the whole outer checkout does not contain it.
+export const scopeContains = (scope, target) => {
   if (process.platform === 'win32') { scope = scope.toLowerCase(); target = target.toLowerCase(); }
-  return scope === '.' || within(target, scope);
+  if (scope === '.') return true;
+  if (!within(target, scope)) return false;
+  const nested = target.slice(scope.length).match(/^\/\.claude\/worktrees\/[^/]+/);
+  return !(nested && isCheckout(scope + nested[0]));
 };
 export const overlaps = (a, b) => scopeContains(a, b) || scopeContains(b, a);
 const normPrompt = text => String(text ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -96,7 +130,7 @@ function fingerprint(file) {
 
 export function createCoord(cwd, statePath = null) {
   const stateFile = statePath ?? path.join(commonDir(cwd), 'coord', 'state.json');
-  const dir = path.dirname(stateFile), mutex = path.join(dir, 'mutex'), recovery = path.join(dir, 'mutex-recovery'), auditFile = path.join(dir, 'audit.log');
+  const dir = path.dirname(stateFile), mutex = path.join(dir, 'mutex'), auditFile = path.join(dir, 'audit.log');
   mkdirSync(dir, {recursive: true});
   const audit = (event, data) => {
     try {
@@ -108,32 +142,35 @@ export function createCoord(cwd, statePath = null) {
     for (let i = 0; i < 150; i++) {
       try { mkdirSync(mutex); writeFileSync(path.join(mutex, 'owner'), String(process.pid)); return; }
       catch (e) {
-        if (e.code !== 'EEXIST') throw e;
-        let owner = NaN; try { owner = Number(readFileSync(path.join(mutex, 'owner'), 'utf8')); } catch {}
-        if (Number.isSafeInteger(owner) && owner > 0 && !alive(owner)) {
-          try { mkdirSync(recovery); } catch (re) { if (re.code !== 'EEXIST') throw re; sleep(20); continue; }
-          try {
-            let current = NaN; try { current = Number(readFileSync(path.join(mutex, 'owner'), 'utf8')); } catch {}
-            if (current === owner && !alive(current)) rmSync(mutex, {recursive: true, force: true});
-          } finally { rmSync(recovery, {recursive: true, force: true}); }
-          continue;
-        }
+        if (!lockTaken(e)) throw e;
+        if (clearAbandonedLock(mutex, 60_000)) continue;
         sleep(20);
       }
     }
     throw new CoordError('MUTEX_BUSY', 'Coordination state is in use; try again.');
   }
+  const ownsLock = () => { try { return Number(readFileSync(path.join(mutex, 'owner'), 'utf8')) === process.pid; } catch { return false; } };
   function tx(run) {
     lock();
     try {
       let state = {version: 2, tasks: {}};
-      if (existsSync(stateFile)) { state = JSON.parse(readFileSync(stateFile, 'utf8')); if (state.version !== 2) throw new CoordError('STATE_VERSION', 'Coordination state is not compatible.'); }
+      if (existsSync(stateFile)) {
+        const raw = readFileSync(stateFile, 'utf8');
+        let saved = null; try { saved = JSON.parse(raw); } catch {}
+        if (saved && typeof saved === 'object') state = saved;
+        // A power loss can leave an unreadable file. Keep it for inspection and start again: otherwise every hook of every project fails.
+        else { const kept = `${stateFile}.corrupt-${Date.now()}`; renameSync(stateFile, kept); audit('state-corrupt', {kept}); }
+        if (state.version !== 2) throw new CoordError('STATE_VERSION', 'Coordination state is not compatible.');
+      }
       state.sessions ??= {}; state.recentEdits ??= {}; state.dirtyOwners ??= {};
       reap(state);
       const result = run(state), tmp = path.join(dir, randomUUID() + '.tmp');
-      writeFileSync(tmp, JSON.stringify(state)); renameSync(tmp, stateFile);
+      writeFileSync(tmp, JSON.stringify(state));
+      // A computer that slept in this transaction can have lost the lock to another process; do not overwrite its result.
+      if (!ownsLock()) { rmSync(tmp, {force: true}); throw new CoordError('MUTEX_BUSY', 'Coordination state is in use; try again.'); }
+      renameSync(tmp, stateFile);
       return result;
-    } finally { rmSync(mutex, {recursive: true, force: true}); }
+    } finally { if (ownsLock()) removeLock(mutex); }
   }
   function reap(state) {
     const now = Date.now();
@@ -474,8 +511,9 @@ export function createCoord(cwd, statePath = null) {
         delete state.tasks[id]; audit('release', {task: id}); return {released: true, ranShellWrite, dirtyBaseline};
       });
     },
-    summary(worktree, selfTaskId, selfSession = null, selfAgent = null) {
-      if (!worktree || worktree.startsWith('no-workspace:') || !existsSync(stateFile)) return {active: [], recentEdits: [], dirtyByOthers: [], handedToMe: []};
+    summary(worktree, selfTaskId, selfSession = null, selfAgent = null, otherWorktrees = []) {
+      const none = {active: [], recentEdits: [], dirtyByOthers: [], handedToMe: [], elsewhere: []};
+      if (!worktree || worktree.startsWith('no-workspace:') || !existsSync(stateFile)) return none;
       try {
         const state = JSON.parse(readFileSync(stateFile, 'utf8')), now = Date.now();
         const active = Object.values(state.tasks ?? {})
@@ -506,8 +544,24 @@ export function createCoord(cwd, statePath = null) {
           }
           dirtyByOthers = [...byAgent.entries()].map(([agent, files]) => ({agent, count: files.length, files}));
         }
-        return {active, recentEdits, dirtyByOthers, handedToMe};
-      } catch { return {active: [], recentEdits: [], dirtyByOthers: [], handedToMe: []}; }
+        // Work of other sessions in the other worktrees of this repository: live tasks and uncommitted edits.
+        const self = {id: selfTaskId, session: selfSession, agent: selfAgent}, elsewhere = [];
+        for (const wt of otherWorktrees) {
+          if (elsewhere.length > 6 || Date.now() - now > 2000) break; // The note shows six; each git status can take 3 s of the 10 s hook timeout.
+          const byAgent = new Map();
+          const note = (agent, rel) => { if (!byAgent.has(agent)) byAgent.set(agent, new Set()); if (rel) byAgent.get(agent).add(rel); };
+          for (const t of Object.values(state.tasks ?? {})) {
+            if (t.id === selfTaskId || t.parent === selfTaskId || t.mode !== 'write' || !(t.leaseUntil > now || alive(t.pid))) continue;
+            if (t.worktree === wt) note(t.agent);
+            for (const s of t.scopes) if (scopeContains(wt, s)) note(t.agent, s.slice(wt.length + 1));
+          }
+          const entries = dirtyExempt(wt) ? [] : Object.values(state.dirtyOwners?.[wt] ?? {}).filter(e => e && !sameDirtyOwner(e, self));
+          const dirtySet = entries.length ? gitDirtyFiles(wt, entries.map(e => e.path)) : null;
+          for (const e of entries) if (dirtySet?.has(e.path)) note(e.agent, e.rel ?? e.path);
+          for (const [agent, files] of byAgent) elsewhere.push({worktree: wt, agent, files: [...files]});
+        }
+        return {active, recentEdits, dirtyByOthers, handedToMe, elsewhere};
+      } catch { return none; }
     },
     get(id) { return tx(state => state.tasks[id] ?? null); },
     list() { return tx(state => Object.values(state.tasks)); },

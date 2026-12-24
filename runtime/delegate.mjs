@@ -5,8 +5,9 @@ import {existsSync, realpathSync, mkdirSync, readFileSync, writeFileSync, rename
 import {createHash, randomUUID} from 'node:crypto';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {createCoord, sessionTaskId, CoordError, canonical, within} from './coord.mjs';
+import {createCoord, sessionTaskId, CoordError, canonical, within, clearAbandonedLock, lockTaken} from './coord.mjs';
 import {workspace, localGuard, localClaims} from './workspace.mjs';
+import {isAgentConfig} from './paths.mjs';
 
 const output = o => process.stdout.write(JSON.stringify(o, null, 2) + '\n');
 const fail = (code, message) => { output({status: 'error', code, message}); process.exit(1); };
@@ -69,25 +70,15 @@ if (identity.agent === to && !opt.probe) fail('SAME_AGENT', 'Use native task too
 const agyBin = ag ? path.join(process.env.LOCALAPPDATA ?? '', 'agy/bin/agy.exe') : null;
 const proofFile = fileURLToPath(new URL('../state/antigravity-worker-probe.json', import.meta.url));
 const hash = value => createHash('sha256').update(value).digest('hex');
-const alivePid = pid => { if (!Number.isSafeInteger(pid) || pid <= 0) return false; try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 const sleepMs = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const isProofValid = (file, fp) => { try { const p = JSON.parse(readFileSync(file, 'utf8')); return p?.status === 'passed' && p.fingerprint === fp; } catch { return false; } };
 function withProbeLock(lockDir, fn) {
-  const recovery = lockDir + '-recovery';
   let acquired = false;
   for (let i = 0; i < 520; i++) {
     try { mkdirSync(lockDir); writeFileSync(path.join(lockDir, 'owner'), String(process.pid)); acquired = true; break; }
     catch (e) {
-      if (e.code !== 'EEXIST') throw e;
-      let owner = NaN; try { owner = Number(readFileSync(path.join(lockDir, 'owner'), 'utf8')); } catch {}
-      if (Number.isSafeInteger(owner) && owner > 0 && !alivePid(owner)) {
-        try { mkdirSync(recovery); } catch (re) { if (re.code !== 'EEXIST') throw re; sleepMs(250); continue; }
-        try {
-          let current = NaN; try { current = Number(readFileSync(path.join(lockDir, 'owner'), 'utf8')); } catch {}
-          if (current === owner && !alivePid(current)) rmSync(lockDir, {recursive: true, force: true});
-        } finally { rmSync(recovery, {recursive: true, force: true}); }
-        continue;
-      }
+      if (!lockTaken(e)) throw e;
+      if (clearAbandonedLock(lockDir, 180_000)) continue; // A probe takes at most 125 s.
       sleepMs(250);
     }
   }
@@ -134,7 +125,7 @@ try {
     scopes = opt.probe ? [canonical(probeFiles[0])] : (opt.scope ?? '').split(',').filter(Boolean).map(p => canonical(path.resolve(workerCwd, p)));
     if (!scopes.length) throw Error('Write mode requires explicit file scopes.');
     for (const p of scopes) {
-      if (!within(p, workerCwd) || p === workerCwd || /(?:^|\/)(?:\.git|\.agents|\.claude|\.codex|\.gemini|\.agent-collab)(?:\/|$)/.test(p)) throw Error('Invalid or protected file scope.');
+      if (!within(p, workerCwd) || p === workerCwd || /(?:^|\/)\.git(?:\/|$)/.test(p) || isAgentConfig(p)) throw Error('Invalid or protected file scope.');
       if (existsSync(p) && !lstatSync(p).isFile()) throw Error('Scope must be a regular file, not a directory or symlink.');
       if (!opt.commit && /(?:^|\/)(?:agents|claude|gemini)\.md$/i.test(p)) throw Error('AGENTS.md, CLAUDE.md and GEMINI.md hold delegation grants; only the user edits them.');
     }

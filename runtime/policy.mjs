@@ -204,6 +204,34 @@ export function classifyShell(command, ctx = {}, depth = 0) {
   return worst;
 }
 
+// The new folder of a plain `git worktree add`, or null when the command is a different one or has an option that is not
+// listed here (for example --force or -B). Such a command changes only Git metadata and the new folder.
+const WORKTREE_ADD_FLAGS = new Set(['-q', '--quiet', '-d', '--detach', '--checkout', '--no-checkout', '--track', '--no-track', '--guess-remote', '--no-guess-remote', '--lock']);
+export function worktreeAddTarget(argv) {
+  if (!/^git(?:\.exe)?$/i.test(argv[0] ?? '') || argv[1] !== 'worktree' || argv[2] !== 'add') return null;
+  let target = null;
+  for (let i = 3; i < argv.length; i++) {
+    if (argv[i] === '-b' || argv[i] === '--reason') { i++; continue; }
+    if (WORKTREE_ADD_FLAGS.has(argv[i])) continue;
+    if (argv[i].startsWith('-')) return null;
+    target ??= argv[i];
+  }
+  return target;
+}
+
+// The argv of every command, also of the commands in the string of a shell wrapper (bash -c "git clean").
+const SHELL_WRAPPER = /^(?:.*[\\/])?(?:(?:ba|z|da|k)?sh|cmd|powershell|pwsh|eval)(?:\.exe)?$/i;
+export function nestedArgv(command, depth = 0) {
+  return splitShell(command).flatMap(({argv: words}) => {
+    const argv = words[0] === '&' ? words.slice(1) : words;
+    const inner = depth < 3 && argv.some(a => SHELL_WRAPPER.test(a)) ? argv.filter(a => /\s/.test(a)) : [];
+    return [argv, ...inner.flatMap(text => nestedArgv(text, depth + 1))];
+  });
+}
+export function hasGitClean(command) {
+  return nestedArgv(command).some(argv => { const at = argv.findIndex(a => /(?:^|[\\/(`])git(?:\.exe)?$/i.test(a)); return at >= 0 && argv.includes('clean', at + 1); });
+}
+
 // Validate shell commands for --commit workers: only git status/diff/rev-parse, scoped git add, and one new git commit.
 export function isCommitWorkerShell(command, allowedScopes, cwd) {
   if (typeof command !== 'string' || !command.trim() || /[\r\n]/.test(command)) return false;

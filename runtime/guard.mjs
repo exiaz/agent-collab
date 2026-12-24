@@ -3,10 +3,10 @@ import {spawnSync} from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {createCoord, commonDir, sessionTaskId, actorSession, canonical, DIRTY_EXEMPT_MARKER} from './coord.mjs';
-import {classifyShell, splitShell, isCommitWorkerShell, hasExplicitDelegationPrompt, revokesDelegationPrompt, hasExplicitTakeoverPrompt, revokesTakeoverPrompt, takeoverAgents, shellDirtyTargets, expandHome, hasProjectStandingDelegation, shellPathToken, STANDING_FILES, hasStandingMarkerText, fileHasStandingMarkerText} from './policy.mjs';
-import {workspace, localGuard, localClaims, gitDirtyFiles} from './workspace.mjs';
-import {within} from './paths.mjs';
+import {createCoord, commonDir, sessionTaskId, actorSession, canonical, scopeContains, DIRTY_EXEMPT_MARKER} from './coord.mjs';
+import {classifyShell, splitShell, isCommitWorkerShell, hasExplicitDelegationPrompt, revokesDelegationPrompt, hasExplicitTakeoverPrompt, revokesTakeoverPrompt, takeoverAgents, shellDirtyTargets, expandHome, hasProjectStandingDelegation, shellPathToken, worktreeAddTarget, hasGitClean, nestedArgv, STANDING_FILES, hasStandingMarkerText, fileHasStandingMarkerText} from './policy.mjs';
+import {workspace, otherWorktrees, localGuard, localClaims, gitDirtyFiles} from './workspace.mjs';
+import {within, isAgentConfig} from './paths.mjs';
 import {quotaNote, maybeRefresh, recordClaudeUsage} from './usage.mjs';
 
 const agent = process.argv[2], ag = agent === 'antigravity';
@@ -259,11 +259,12 @@ try {
           : 'Delegation (cross-agent and worker/subagent) requires an explicit user prompt or project standing-delegation grant. Shared task coordination active.';
     let provNote = '';
     if (!delegated && hasWorkspace) {
-      const sum = coord.summary(root, id, session, agent);
+      const sum = coord.summary(root, id, session, agent, otherWorktrees(root));
       const parts = [];
       if (sum.active.length) parts.push(`Active writers: ${sum.active.map(t => `${t.agent}(${t.scopes.length || t.ephemeral.length || 'shell'})`).join(', ')}.`);
       if (sum.recentEdits.length) parts.push(`Recent edits: ${sum.recentEdits.map(e => `${e.rel} (${e.agent} ${fmtTime(e.at)})`).join(', ')}.`);
       if (sum.dirtyByOthers?.length) parts.push(`Uncommitted dirty files by other sessions: ${sum.dirtyByOthers.map(g => `${g.agent} (${g.count}: ${g.files.slice(0, 4).join(', ')}${g.count > 4 ? ', ...' : ''})`).join('; ')}. Do not mix unrelated edits; wait for commit, use a separate git worktree, or ask the user to authorize takeover.`);
+      if (sum.elsewhere.length) parts.push(`Work in other worktrees of this repository: ${sum.elsewhere.slice(0, 6).map(e => `${e.worktree}: ${e.agent} (${e.files.length ? `${e.files.length}: ${e.files.slice(0, 4).join(', ')}${e.files.length > 4 ? ', ...' : ''}` : 'active'})`).join('; ')}${sum.elsewhere.length > 6 ? '; ...' : ''}. Before you edit the same files, read "Parallel work" in ${COLLAB_DIR}/AGENT_WORKFLOW.md.`);
       if (sum.handedToMe?.length) parts.push(`Files handed off to ${agent}: ${sum.handedToMe.slice(0, 6).map(h => `${h.file} (from ${h.from})`).join(', ')}${sum.handedToMe.length > 6 ? ', ...' : ''}. Read ${COLLAB_DIR}/state/handoff/${path.basename(root)}.md before you continue.`);
       if (parts.length) provNote = ' ' + parts.join(' ');
     }
@@ -344,6 +345,7 @@ try {
     }
     for (const v of Object.values(args)) if (typeof v === 'string') for (const m of v.matchAll(/^\*\*\* (?:Add File|Update File|Delete File|Move to): (.+?)\s*$/gm)) targets.push(m[1]);
 
+    let removalTarget = null;
     const isCommitWorker = delegated && process.env.AGENT_COLLAB_COMMIT_WORKER === '1' && process.env.AGENT_COLLAB_MODE === 'write';
     if (command !== null) {
       const removal = command.trim().match(/^git(?:\.exe)? +worktree +remove +(?:"([^"$`%&|<>;\r\n]+)"|'([^'$`%&|<>;\r\n]+)'|([\w./:\\-]+))$/i);
@@ -358,11 +360,11 @@ try {
       if (removal && !worker && verdict === 'write') {
         const git = (cwd2, ...a) => { const r = spawnSync('git', a, {cwd: cwd2, encoding: 'utf8', windowsHide: true, timeout: 5000}); return r.status === 0 ? r.stdout.trim() : null; };
         const target = canonical(path.resolve(executionCwd, removal[1] ?? removal[2] ?? removal[3]));
-        const registered = git(root, 'worktree', 'list', '--porcelain', '-z')?.split('\0').some(f => f.startsWith('worktree ') && canonical(f.slice(9)) === target);
-        const targetHead = registered && target !== root && git(target, 'rev-parse', '--verify', 'HEAD');
+        const targetHead = otherWorktrees(root).includes(target) && git(target, 'rev-parse', '--verify', 'HEAD');
         if (!targetHead || git(root, 'merge-base', targetHead, 'HEAD') !== targetHead) deny('UNSAFE_WORKTREE', 'The worktree must be registered, different from the active checkout, and already merged into HEAD.');
-        if (within(target, root) || git(target, 'status', '--porcelain', '--untracked-files=all', '--ignored') !== '') deny('UNSAFE_WORKTREE', 'The worktree must be outside the active checkout and clean, including ignored files. Remove a dirty worktree yourself.');
+        if (scopeContains(root, target) || git(target, 'status', '--porcelain', '--untracked-files=all', '--ignored') !== '') deny('UNSAFE_WORKTREE', 'The worktree must be outside the active checkout (or in its .claude/worktrees folder) and clean, including ignored files. Remove a dirty worktree yourself.');
         if (coord.list().some(t => t.worktree === target)) deny('WORKTREE_IN_USE', 'The worktree still has an active task.');
+        removalTarget = target;
       }
       if (verdict === 'deny' && worker) deny('GIT_MUTATION', 'Git mutation requires an explicit user-managed action; workers and native subagents cannot run it.');
       if (worker && (verdict === 'delegate' || verdict === 'self')) deny('NESTED_DELEGATION', 'Workers and native subagents cannot invoke another agent.');
@@ -397,7 +399,7 @@ try {
       if (typeof session !== 'string' || typeof toolId !== 'string' || !toolId || toolId.endsWith(':undefined')) deny('MISSING_ID', 'Native session and tool IDs are required for writes.');
       const paths = targets.map(p => canonical(path.resolve(cwd, p)));
       if (paths.some(p => /(?:^|\/)\.git(?:\/|$)/.test(p))) deny('PROTECTED_PATH', 'Do not edit Git metadata.');
-      if (worker && paths.some(p => /(?:^|\/)(?:\.agents|\.claude|\.codex|\.gemini|\.agent-collab)(?:\/|$)/.test(p))) deny('PROTECTED_PATH', 'Workers cannot modify agent configuration.');
+      if (worker && paths.some(isAgentConfig)) deny('PROTECTED_PATH', 'Workers cannot modify agent configuration.');
       const standingTargets = paths.filter(p => STANDING_FILES.has(path.basename(p)));
       if (standingTargets.length) {
         if (worker) deny('PROTECTED_PATH', 'Workers and native subagents cannot modify AGENTS.md, CLAUDE.md or GEMINI.md.');
@@ -405,13 +407,17 @@ try {
       }
 
       const home = os.homedir();
-      const segments = command === null ? [] : splitShell(command).map(seg => seg.argv[0] === '&' ? seg.argv.slice(1) : seg.argv);
+      const parsed = command === null ? [] : splitShell(command);
+      const segments = parsed.map(seg => seg.argv[0] === '&' ? seg.argv.slice(1) : seg.argv);
       // Git commands that touch only the index, refs, or remotes reserve the .git folder, not the whole worktree,
       // so a commit does not wait for other agents that edit files.
       const INDEX_ONLY = new Set(['add', 'commit', 'push', 'status', 'diff', 'log', 'show', 'rev-parse']);
       // PROTOCOL: the orchestrator commits only after the claims of its own workers are released.
       const hasLiveChild = () => { try { const now = Date.now(); return Object.values(JSON.parse(readFileSync(globalStateFile, 'utf8')).tasks ?? {}).some(t => t.parent === id && t.leaseUntil > now); } catch { return false; } };
-      const gitIndexOnly = segments.length > 0 && !hasLiveChild() && segments.every(argv => /^git(?:\.exe)?$/i.test(argv[0] ?? '') && INDEX_ONLY.has(String(argv.find((a, i) => i > 0 && !a.startsWith('-')) ?? '').toLowerCase()) && !argv.includes('-C'));
+      const isGit = argv => /^git(?:\.exe)?$/i.test(argv[0] ?? '');
+      // `git worktree add` is the way out of a busy checkout: it reserves .git and the new folder, and starts no commit.
+      const addTargets = segments.map((argv, i) => parsed[i].redirect || parsed[i].dynamic ? null : worktreeAddTarget(argv));
+      const gitIndexOnly = segments.length > 0 && (addTargets.every(Boolean) || !hasLiveChild()) && segments.every((argv, n) => addTargets[n] || (isGit(argv) && INDEX_ONLY.has(String(argv.find((a, i) => i > 0 && !a.startsWith('-')) ?? '').toLowerCase()) && !argv.includes('-C')));
       const baseRoot = commandRoot.startsWith('no-workspace:') ? workspace(executionCwd) : commandRoot;
       const claimPaths = command === null ? paths : isCommitWorker
         ? (coord.get(id)?.scopes ?? [workspace(executionCwd)])
@@ -429,6 +435,31 @@ try {
           }
         }
       }
+      // The claim on the outer checkout does not contain .claude/worktrees/<name>. A command that names .claude, the checkout itself,
+      // or a parent folder can change or delete those worktrees, so it claims .claude too.
+      if (command !== null && !isCommitWorker && !gitIndexOnly) {
+        let cur = executionCwd;
+        for (const argv of nestedArgv(command)) {
+          const cd = /^(?:cd|pushd|set-location|sl|chdir)$/i.test(argv[0] ?? ''), recursive = argv.some(a => /^(?:-[a-z]*r[a-z]*|--recursive)$/i.test(a));
+          for (const token of argv.slice(1)) {
+            if (/[\s'"`(){};$,]/.test(token) || token.length > 1000) {
+              if (/\.claude/i.test(token) && !isGit(argv)) claimPaths.push(canonical(path.resolve(cur, '.claude')), canonical(path.join(baseRoot, '.claude')));
+              continue;
+            }
+            const word = expandHome(token, home), named = shellPathToken(word) ?? path.resolve(cur, word);
+            if (cd) { if (!token.startsWith('-')) cur = named; continue; }
+            // A wildcard can match .claude when it starts with a dot, or in a recursive command.
+            const parent = named.replace(/[\\/][^\\/]*[*?[].*$/, ''), full = canonical(parent !== named && (recursive || /[\\/]\.[^\\/]*[*?[]/.test(named)) ? parent : named);
+            if (/\/\.claude(?:\/|$)/.test(within(full, baseRoot) ? full.slice(baseRoot.length) : full)) claimPaths.push(full);
+            else if (!isGit(argv) && within(baseRoot, full)) claimPaths.push(full, canonical(path.join(baseRoot, '.claude')));
+          }
+        }
+      }
+      for (const target of addTargets) if (target) claimPaths.push(canonical(shellPathToken(expandHome(target, home)) ?? path.resolve(executionCwd, target)));
+      if (removalTarget) claimPaths.push(removalTarget);
+      // `git clean -ff` is the one Git command that deletes nested worktrees from the outer checkout.
+      const cleans = command !== null && hasGitClean(command);
+      if (cleans) claimPaths.push(...claimPaths.map(p => p + '/.claude'));
       const claimed = [...new Set(claimPaths)];
       const takeoverAuthorized = (actor ? getGlobalSession(agent, session)?.takeoverAuthorized : sessionRecord?.takeoverAuthorized) ?? false;
       // A bridge worker shares the dirty files of the session that delegated to it (its parent is in the task record).
@@ -445,7 +476,9 @@ try {
       if (command !== null && !isCommitWorker && hasWorkspace) {
         const shellTargets = shellDirtyTargets(command, executionCwd, baseRoot, home, workspace);
         if (shellTargets.length) {
-          const foreign = coord.foreignDirty(null, caller).filter(p => shellTargets.some(t => p === t || within(p, t)));
+          // Other Git commands of the outer checkout do not touch a nested worktree, unless they name it (-C, --work-tree).
+          const gitOnly = !cleans && !/\.claude/i.test(command) && segments.every(argv => isGit(argv) || /^(?:cd|pushd|set-location)$/i.test(argv[0] ?? ''));
+          const foreign = coord.foreignDirty(null, caller).filter(p => shellTargets.some(t => gitOnly ? scopeContains(t, p) : within(p, t)));
           const dirtyHits = foreign.length ? coord.checkDirtyConflicts(foreign, caller) : [];
           if (dirtyHits.length > 0) denyDirty(dirtyHits[0], 'This shell command can change or discard them.');
         }

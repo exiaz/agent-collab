@@ -1,7 +1,7 @@
 import test from 'node:test';
 import {createHash,randomUUID} from 'node:crypto';
 import assert from 'node:assert/strict';
-import {mkdtempSync,mkdirSync,cpSync,writeFileSync,readFileSync,rmSync,existsSync,statSync,realpathSync} from 'node:fs';
+import {mkdtempSync,mkdirSync,cpSync,writeFileSync,readFileSync,rmSync,existsSync,statSync,realpathSync,utimesSync,readdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {pathToFileURL,fileURLToPath} from 'node:url';
@@ -140,12 +140,29 @@ test('Antigravity shell unclaims on PostToolUse; file edits hold until fullyIdle
  }
 });
 
-test('Concurrent recovery of one dead mutex preserves atomic conflict exclusion',async()=>{
+for(const leftover of [false,true])test('Concurrent recovery of one dead mutex preserves atomic conflict exclusion'+(leftover?', also after a killed recovery':''),async()=>{
  const mutex=path.join(base,'state/coord/mutex');mkdirSync(mutex);writeFileSync(path.join(mutex,'owner'),'2147483647');
+ if(leftover){const old=new Date(Date.now()-60_000);for(const p of [mutex+'-recovery',`${mutex}-recovery-2147483647-${Math.round(statSync(mutex).mtimeMs)}-0`]){mkdirSync(p);utimesSync(p,old,old);}}
  const code=`import {createCoord,canonical} from ${JSON.stringify(pathToFileURL(path.join(runtime,'coord.mjs')).href)}; const c=createCoord(${JSON.stringify(a)});try{c.open({id:process.argv[1],agent:'test',worktree:canonical(${JSON.stringify(a)}),scopes:[canonical(${JSON.stringify(path.join(a,'race.txt'))})],pid:${process.pid}});console.log('claimed');}catch(e){console.log(e.code);}`;
  const results=await Promise.all(Array.from({length:8},(_,i)=>new Promise((resolve,reject)=>{const p=spawn(process.execPath,['--input-type=module','-e',code,'race-'+i],{windowsHide:true});let out='';p.stdout.on('data',b=>out+=b);p.on('error',reject);p.on('close',code=>resolve({code,out:out.trim()}));})));
  assert.equal(results.filter(r=>r.out==='claimed').length,1,JSON.stringify(results));assert.equal(results.filter(r=>r.out==='SCOPE_CONFLICT').length,7,JSON.stringify(results));
  for(let i=0;i<8;i++)coord.release('race-'+i);
+});
+
+test('An abandoned lock never blocks for good, and a lock in use is not taken',()=>{
+ const dir=path.join(base,'lock-state'),mutex=path.join(dir,'mutex'),c=createCoord(a,path.join(dir,'state.json'));
+ const hold=(owner,seconds)=>{mkdirSync(mutex);if(owner)writeFileSync(path.join(mutex,'owner'),String(owner));const at=new Date(Date.now()-seconds*1000);utimesSync(mutex,at,at);};
+ hold(null,30);assert.deepEqual(c.list(),[]);          // killed before it wrote its PID
+ hold(process.pid,90);assert.deepEqual(c.list(),[]);   // the PID belongs to a different, live program
+ for(const [owner,seconds] of [[process.pid,30],[null,2]]){hold(owner,seconds);assert.throws(()=>c.list(),{code:'MUTEX_BUSY'});rmSync(mutex,{recursive:true});}
+ assert.deepEqual(readdirSync(dir).filter(f=>f.startsWith('mutex')),[]);
+ // A transaction that lost its lock (the computer slept) neither saves its state nor removes the lock of the new owner.
+ assert.throws(()=>c.open({id:'slept',agent:'test',worktree:canonical(a),scopes:[canonical(path.join(a,'slept.txt'))],beforeClaim:()=>writeFileSync(path.join(mutex,'owner'),'2147483647')}),{code:'MUTEX_BUSY'});
+ assert.equal(existsSync(mutex),true);assert.deepEqual(c.list(),[]);
+ // An unreadable state file is kept, and the coordination continues.
+ for(const bad of ['','{"version":2,"tas'])
+  {writeFileSync(path.join(dir,'state.json'),bad);assert.deepEqual(c.list(),[]);}
+ assert.ok(readdirSync(dir).some(f=>f.startsWith('state.json.corrupt-')));
 });
 
 test('Safe restore preserves backups, refuses later edits and respects active reservations',()=>{
@@ -161,6 +178,15 @@ test('Safe restore preserves backups, refuses later edits and respects active re
  writeFileSync(target,'later-user-edit');assert.notEqual(restore().status,0);assert.equal(readFileSync(target,'utf8'),'later-user-edit');assert.equal(readFileSync(fresh,'utf8'),'created');
  writeFileSync(target,'after');const restored=restore();assert.equal(restored.status,0,restored.stderr);assert.equal(readFileSync(target,'utf8'),'before');
  assert.throws(()=>readFileSync(fresh));assert.equal(readFileSync(path.join(dir,'0.before-restore'),'utf8'),'after');assert.equal(readFileSync(path.join(dir,'1.before-restore'),'utf8'),'created');
+});
+test('Restore accepts project files in an agent worktree, but not agent configuration',()=>{
+ const wt=path.join(base,'pw-restore/.claude/worktrees/c');mkdirSync(path.join(wt,'.git'),{recursive:true});mkdirSync(path.join(wt,'.claude'));
+ for(const [rel,ok] of [['new.txt',true],['.claude/settings.json',false]]){
+  const task='codex-'+randomUUID(),dir=path.join(base,'state/reports',task),file=path.join(wt,rel);mkdirSync(dir,{recursive:true});writeFileSync(file,'x');
+  writeFileSync(path.join(dir,'backup.json'),JSON.stringify([{file:canonical(file),existed:false,backup:null,after_sha256:createHash('sha256').update('x').digest('hex')}]));writeFileSync(path.join(dir,'result.json'),JSON.stringify({workspace:canonical(wt),mode:'write'}));
+  const r=spawnSync(process.execPath,[path.join(runtime,'restore.mjs'),task],{encoding:'utf8',windowsHide:true});
+  assert.equal(r.status===0,ok,r.stderr);assert.equal(existsSync(file),!ok);
+ }
 });
 test('Bridge timeout terminates its owned process tree and releases its task',()=>{
  const mock=path.join(base,'mock-appdata'),bin=path.join(mock,'npm/node_modules/@openai/codex/bin');mkdirSync(bin,{recursive:true});
@@ -838,6 +864,8 @@ test('Antigravity auto-probe prevents recursion, fails closed on bad binary, and
   assert.equal(JSON.parse(rec.stdout).code,'AGY_PROBE_REQUIRED');
   assert.equal(existsSync(proof+'.lock'),false);
 
+  // A killed probe left its lock and its recovery folder behind.
+  const old=new Date(Date.now()-60_000);mkdirSync(proof+'.lock');writeFileSync(path.join(proof+'.lock','owner'),'2147483647');mkdirSync(proof+'.lock-recovery');utimesSync(proof+'.lock-recovery',old,old);
   const failed=spawnSync(process.execPath,[path.join(runtime,'delegate.mjs'),'--to','antigravity','--mode','read','--cwd',a,'--prompt-file',prompt],{encoding:'utf8',windowsHide:true,env:{...process.env,LOCALAPPDATA:mockLocal,AGENT_COLLAB_DELEGATED:'',AGENT_COLLAB_NATIVE_AGENT:'claude',AGENT_COLLAB_NATIVE_SESSION_ID:'ag-auto-parent'}});
   assert.equal(failed.status,1);
   assert.equal(JSON.parse(failed.stdout).code,'AGY_PROBE_FAILED');
@@ -1111,4 +1139,109 @@ test("Antigravity PreToolUse fails closed: a bad payload denies with exit 0",()=
  assert.equal(bad.status,0);assert.equal(denied(JSON.parse(bad.stdout)),true);
  const other=spawnSync(process.execPath,[g,'claude'],{input:'not json',encoding:'utf8',windowsHide:true});
  assert.equal(other.status,2);
+});
+
+// Parallel work: worktrees as the way out of a busy checkout.
+const {worktreeAddTarget,hasGitClean}=await import(pathToFileURL(path.join(runtime,'policy.mjs')));
+const {isAgentConfig}=await import(pathToFileURL(path.join(runtime,'paths.mjs')));
+const code=x=>(x.hookSpecificOutput?.permissionDecisionReason??x.reason??'').match(/agent-collab:([A-Z_]+)/)?.[1]??null;
+const addWorktree=(repo,target,branch)=>execFileSync('git',['worktree','add','-q','-b',branch,target],{cwd:repo,windowsHide:true,stdio:'ignore'});
+// Run one shell PreToolUse and finish it at once, so that it leaves no claim behind.
+const shell=(run,session,command,cwd,extra={})=>{const id='pw'+ ++seq,x=run(session,'Bash',{command},{cwd,id,...extra});if(!denied(x))run(session,'Bash',{command},{cwd,id,...extra},'PostToolUse');return code(x);};
+
+test('Parallel: only a plain git worktree add has a target; agent worktrees are not agent configuration',()=>{
+ const t=s=>worktreeAddTarget(s.split(' '));
+ assert.equal(t('git worktree add ../x'),'../x');
+ assert.equal(t('git worktree add -q -b feat ../x main'),'../x');
+ assert.equal(t('git worktree add ../x -b feat'),'../x');
+ for(const s of ['git worktree add --force ../x','git worktree add -B main ../x','git worktree add -qb feat ../x','git worktree remove ../x','git worktree add','git -C . worktree add ../x','npm test'])assert.equal(t(s),null,s);
+ const u=canonical(path.join(base,'pw-cfg'));for(const d of ['d/.claude/worktrees/c','d/.agents/.claude/worktrees/c','u/.codex/worktrees/1a/repo'])mkdirSync(path.join(u,d,'.git'),{recursive:true});
+ for(const p of ['d/.claude/worktrees/c/src/a.js','u/.codex/worktrees/1a/repo/src/a.js'].map(p=>u+'/'+p))assert.equal(isAgentConfig(p),false,p);
+ for(const p of ['d/.claude/settings.json','d/.claude/worktrees/c','d/.claude/worktrees/plain/x','d/.claude/worktrees/c/.claude/settings.json','d/.claude/worktrees/c/.claude/worktrees/fake/settings.json','d/.claude/worktrees/c/.agents/x','d/.agents/.claude/worktrees/c/x','u/.codex/config.toml','u/.codex/worktrees/1a/repo','u/.codex/worktrees/1a/repo/.codex/hooks.json'].map(p=>u+'/'+p))assert.equal(isAgentConfig(p),true,p);
+});
+
+test('Parallel: git clean is found behind options, paths and wrappers, in linear time',()=>{
+ for(const s of ['git clean -fd','git -c a.b=c clean -ffdx','git -c "a.b=c d" clean','git -c a="b c" clean','git --git-dir /x/.git clean -f','git -C "/x y" clean','/usr/bin/git clean','"C:/Program Files/Git/bin/git.exe" clean','npm test && git clean -f','bash -c "git clean -ffdx"','bash -c "git --work-tree . clean -ffdx"','powershell -Command "git -c a=1 clean -ffdx"','echo $(git clean -fd)'])assert.equal(hasGitClean(s),true,s);
+ for(const s of ['git status','git commit -m "clean up"','npm run clean','git add src/clean.js'])assert.equal(hasGitClean(s),false,s);
+ const start=Date.now();assert.equal(hasGitClean('git'+' -c "a"'.repeat(24)+' status'),false);assert.ok(Date.now()-start<500);
+});
+
+test('Parallel: git worktree add does not wait for file claims in the checkout, but reserves its new folder',()=>{
+ const r=gitRepo('pw-add',{'y.txt':'1'});
+ try{
+  assert.equal(denied(cl('pw-a','Edit',{file_path:path.join(r,'y.txt')},{cwd:r,id:'pwa'})),false);
+  const id='pw-hold';
+  assert.equal(denied(cx('pw-b','Bash',{command:'git worktree add -b x ../pw-add-x'},{cwd:r,id})),false);
+  assert.deepEqual(coord.get(sessionTaskId('codex','pw-b')).ephemeral[id].sort(),[canonical(path.join(r,'.git')),canonical(path.join(base,'pw-add-x'))].sort());
+  assert.equal(code(cl('pw-c','Write',{file_path:path.join(base,'pw-add-x','n.txt')},{cwd:r})),'SCOPE_CONFLICT');
+  cx('pw-b','Bash',{command:'x'},{cwd:r,id},'PostToolUse');
+  for(const command of ['git worktree add --force ../pw-add-x','git worktree add ../pw-add-x && npm test','git worktree add ../pw-add-x > y.txt','npm test'])assert.equal(shell(cx,'pw-b',command,r),'SCOPE_CONFLICT',command);
+  assert.equal(shell(cl,'pw-a','git worktree add ../pw-add-x',r,{agent_id:'kid'}),'GIT_MUTATION');
+ }finally{cl('pw-a','x',{},{cwd:r,agent_id:'kid'},'SubagentStop');end('claude','pw-a');end('codex','pw-b');end('claude','pw-c');}
+});
+
+test('Parallel: a worktree in .claude/worktrees is a separate checkout, and its work stays protected',()=>{
+ const r=gitRepo('pw-nest',{'y.txt':'1'}),n=path.join(r,'.claude/worktrees/c'),y=path.join(n,'y.txt');
+ addWorktree(r,n,'c');
+ try{
+  // A shell command of A in the outer checkout does not block B in the nested worktree, and the other way round.
+  assert.equal(denied(cl('pn-a','Bash',{command:'npm test'},{cwd:r,id:'pna'})),false);
+  assert.equal(code(cx('pn-b','Bash',{command:'npm test'},{cwd:n,id:'pnb'})),null);
+  cx('pn-b','Bash',{command:'npm test'},{cwd:n,id:'pnb'},'PostToolUse');
+  assert.equal(code(cl('pn-b2','Edit',{file_path:y},{cwd:n,id:'pnb2',agent_id:'kid'})),null);
+  cl('pn-a','Bash',{command:'npm test'},{cwd:r,id:'pna'},'PostToolUse');
+  // Agent configuration stays closed for workers in both checkouts.
+  for(const f of [path.join(r,'.claude/settings.json'),path.join(n,'.claude/settings.json')])assert.equal(code(cl('pn-b2','Write',{file_path:f},{cwd:n,agent_id:'kid'})),'PROTECTED_PATH',f);
+  // While the worker is active, nobody can delete its clean worktree from the outer checkout.
+  for(const command of ['rm -rf .claude/worktrees/c','rm -rf .claude','git clean -ffdx',`git -C "${r}" clean -ffdx`,'/usr/bin/git clean -ffdx','bash -c "git --git-dir .git clean -ffdx"','bash -c "rm -rf .claude"','rm -rf .','rm -rf .c*','bash -c "rm -rf ."','cd .claude && rm -rf worktrees','node -e "fs.rmSync(\'.claude\',{recursive:true})"','git worktree remove --force .claude/worktrees/c'])assert.equal(shell(cl,'pn-a',command,r),'SCOPE_CONFLICT',command);
+  assert.equal(shell(cl,'pn-a','git worktree remove .claude/worktrees/c',r),'WORKTREE_IN_USE');
+  for(const command of ['git commit -m "clean the .claude docs"','git commit -m ".claude"','rm -rf build','npm test'])assert.equal(shell(cl,'pn-a',command,r),null,command);
+  // Uncommitted edits: Git commands of the outer checkout pass, deletion does not.
+  writeFileSync(y,'2');cl('pn-b2','Edit',{file_path:y},{cwd:n,id:'pnb2',agent_id:'kid'},'PostToolUse');
+  cl('pn-b2','x',{},{cwd:n,agent_id:'kid'},'SubagentStop');end('claude','pn-b2');
+  for(const command of ['git stash','git merge c','git checkout -- .'])assert.equal(shell(cl,'pn-a',command,r),null,command);
+  for(const command of ['git clean -ffdx','rm -rf .claude','git stash && rm -rf .claude/worktrees/c','git --work-tree=.claude/worktrees/c checkout -- .','git -C .claude/worktrees/c reset --hard'])assert.equal(shell(cl,'pn-a',command,r),'DIRTY_FILE_OWNED',command);
+  assert.equal(shell(cl,'pn-a','git checkout -- .',n),'DIRTY_FILE_OWNED');
+  assert.equal(shell(cl,'pn-a','git worktree remove .claude/worktrees/c',r),'UNSAFE_WORKTREE');
+  // Clean, merged and idle: the plain removal passes.
+  execFileSync('git',['checkout','--','.'],{cwd:n,windowsHide:true,stdio:'ignore'});end('claude','pn-a');end('codex','pn-b');
+  assert.equal(shell(cl,'pn-a','git worktree remove .claude/worktrees/c',r),null);
+ }finally{cl('pn-b2','x',{},{cwd:n,agent_id:'kid'},'SubagentStop');for(const s of ['pn-a','pn-b2'])end('claude',s);end('codex','pn-b');}
+});
+
+test('Parallel: a plain folder in .claude/worktrees stays a part of the outer checkout',()=>{
+ const r=gitRepo('pw-plain'),f=path.join(r,'.claude/worktrees/w/f.txt');mkdirSync(path.dirname(f),{recursive:true});writeFileSync(f,'1');
+ execFileSync('git',['add','-A'],{cwd:r,windowsHide:true});execFileSync('git',['commit','-q','-m','plain'],{cwd:r,windowsHide:true});
+ try{
+  claudeEdit('pp-a',f,r,'ppa');
+  assert.equal(shell(cx,'pp-b','npm test',r),'SCOPE_CONFLICT');
+  end('claude','pp-a');
+  assert.equal(shell(cx,'pp-b','git reset --hard',r),'DIRTY_FILE_OWNED');
+ }finally{end('claude','pp-a');end('codex','pp-b');}
+});
+
+test('Parallel: a session that created a nested worktree does not own it as a dirty file',()=>{
+ const r=gitRepo('pw-own'),n=path.join(r,'.claude/worktrees/c');
+ try{
+  cl('po-a','Bash',{command:'npm test'},{cwd:r,id:'poa'});addWorktree(r,n,'c');cl('po-a','Bash',{command:'npm test'},{cwd:r,id:'poa'},'PostToolUse');cl('po-a','x',{},{cwd:r},'Stop');
+  assert.equal(shell(cx,'po-b','git checkout -- .',n),null);
+  // A different embedded repository that the session created stays its dirty path.
+  cl('po-a','Bash',{command:'npm test'},{cwd:r,id:'poc'});execFileSync('git',['clone','-q',r,path.join(r,'vendored')],{windowsHide:true,stdio:'ignore'});cl('po-a','Bash',{command:'npm test'},{cwd:r,id:'poc'},'PostToolUse');cl('po-a','x',{},{cwd:r},'Stop');
+  assert.equal(shell(cx,'po-b','rm -rf vendored',r),'DIRTY_FILE_OWNED');
+ }finally{end('claude','po-a');end('codex','po-b');}
+});
+
+test('Parallel: SessionStart lists the work of other sessions in the other worktrees of the repository',()=>{
+ const r=gitRepo('pw-see',{'y.txt':'1'}),w=path.join(base,'pw-see-b');addWorktree(r,w,'b');
+ const note=(session,cwd)=>hook('codex',{session_id:session,hook_event_name:'SessionStart',cwd}).hookSpecificOutput.additionalContext;
+ try{
+  assert.doesNotMatch(note('ps-b',w),/Work in other worktrees/);
+  claudeEdit('ps-a',path.join(r,'y.txt'),r,'psa');
+  assert.match(note('ps-b',w),/Work in other worktrees of this repository: [^;]+\/pw-see: claude \(1: y\.txt\)/);
+  end('claude','ps-a');
+  assert.match(note('ps-b',w),/pw-see: claude \(1: y\.txt\)/);
+  assert.doesNotMatch(note('ps-b',w),/Uncommitted dirty files by other sessions/);
+  execFileSync('git',['checkout','--','.'],{cwd:r,windowsHide:true,stdio:'ignore'});
+  assert.doesNotMatch(note('ps-b',w),/Work in other worktrees/);
+ }finally{end('claude','ps-a');end('codex','ps-b');}
 });
