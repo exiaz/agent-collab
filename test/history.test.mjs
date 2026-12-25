@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 // The module reads these folders at load time, so they are set before the import.
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-collab-history-'));
@@ -73,6 +74,19 @@ test('a SQLite store is read, or the error names the needed Node version', async
   fs.writeFileSync(rollout, JSON.stringify({ type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'hi codex' }] } }) + '\n');
   assert.equal((await list(project, 20)).sessions.find(s => s.provider === 'codex').title, 'codex title');
   assert.equal((await read('codex', otherId, 5)).messages[0].text, 'hi codex');
+});
+
+test('Antigravity rows and indexed text are read', async t => {
+  const sqlite = await import('node:sqlite').catch(() => null);
+  if (!sqlite) return t.skip('no node:sqlite');
+  const store = path.join(dir, '.gemini', 'antigravity'); fs.mkdirSync(store, { recursive: true });
+  const db = new sqlite.DatabaseSync(path.join(store, 'conversation_summaries.db'));
+  db.exec('CREATE TABLE conversation_summaries (conversation_id, title, workspace_uris, last_modified_time, not_fully_idle, parent_conversation_id); CREATE TABLE conversations_fts (conversation_id, chunk_index, user_body, agent_body)');
+  db.prepare("INSERT INTO conversation_summaries VALUES (?,?,?,?,0,'')").run(id, 'ag title', JSON.stringify([pathToFileURL(project).href]), '2026-01-01T00:00:00Z');
+  db.prepare('INSERT INTO conversations_fts VALUES (?,0,?,?)').run(id, 'question', 'answer');
+  db.close();
+  assert.equal((await list(project, 20)).sessions.find(s => s.provider === 'antigravity').title, 'ag title');
+  assert.deepEqual((await read('antigravity', id, 5)).messages.map(m => m.text), ['question', 'answer']);
 });
 
 test('main rejects a limit outside 1..100', async () => {

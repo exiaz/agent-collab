@@ -1,9 +1,13 @@
 import os from 'node:os';
 import path from 'node:path';
 import {existsSync,realpathSync} from 'node:fs';
-// Always absolute: a relative fallback would run or write files of the current project folder.
-export const LOCAL_APP_DATA=process.env.LOCALAPPDATA||path.join(os.homedir(),'AppData','Local');
-export const APP_DATA=process.env.APPDATA||path.join(os.homedir(),'AppData','Roaming');
+// Windows looks for a program without a path (git, taskkill) in the current folder first, so a git.exe in a project would run in every hook.
+process.env.NoDefaultCurrentDirectoryInExePath='1';
+// Always absolute: a relative value would run or write files of the current project folder.
+const home=()=>{try{return os.homedir();}catch{return path.resolve('/');}}; // no HOME and no passwd entry: the guard must still load
+const absolute=(value,...fallback)=>value&&path.isAbsolute(value)?value:path.join(home(),...fallback);
+export const LOCAL_APP_DATA=absolute(process.env.LOCALAPPDATA,'AppData','Local');
+export const APP_DATA=absolute(process.env.APPDATA,'AppData','Roaming');
 export function canonical(value){
   let current=path.resolve(value),suffix=[];
   for(;;){

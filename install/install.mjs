@@ -8,6 +8,9 @@ import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 
+// Windows: do not start programs (where, cmd) from the current folder.
+process.env.NoDefaultCurrentDirectoryInExePath = '1';
+
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const AGENTS = ['claude', 'codex', 'antigravity'];
 const VENDORED_SKILLS = ['karpathy-guidelines', 'asd-ste100', 'awesome-design-md', 'shared-conversation-history'];
@@ -52,7 +55,8 @@ const exists = p => fs.existsSync(p);
 const readText = p => (exists(p) ? fs.readFileSync(p, 'utf8') : null);
 
 function onPath(cmd) {
-  const r = spawnSync(process.platform === 'win32' ? 'where' : 'which', [cmd], {stdio: 'ignore', windowsHide: true});
+  const win = process.platform === 'win32';
+  const r = spawnSync(win ? 'where' : 'which', [win ? `$PATH:${cmd}` : cmd], {stdio: 'ignore', windowsHide: true});
   return r.status === 0;
 }
 
@@ -82,8 +86,9 @@ export function upsertBlocks(text, blocksText) {
   const blocks = [...blocksText.replace(/\r\n/g, '\n').matchAll(/<!-- ([a-z0-9-]+):start -->[\s\S]*?<!-- \1:end -->/g)];
   for (const [block, name] of blocks) {
     const body = block.replace(/\n/g, eol);
-    // No second start marker inside a match: an orphan start marker must not pull user text into the replacement.
-    const re = new RegExp(`<!-- ${name}:start -->(?:(?!<!-- ${name}:start -->)[\\s\\S])*?<!-- ${name}:end -->`);
+    // Markers count only on their own line (user text can quote them), and a match has no second start marker:
+    // an orphan start marker must not pull user text into the replacement.
+    const re = new RegExp(`(?<=^[ \\t\\uFEFF]*)<!-- ${name}:start -->(?=[ \\t]*$)(?:(?!^[ \\t]*<!-- ${name}:start -->[ \\t]*$)[\\s\\S])*?^[ \\t]*<!-- ${name}:end -->(?=[ \\t]*$)`, 'm');
     if (re.test(out)) out = out.replace(re, () => body);
     else out = (out.trim() ? out.replace(/\s*$/, '') + eol + eol : '') + body + eol;
   }
@@ -186,7 +191,16 @@ export function run(argv, log = console.log) {
     if (!opt.apply) return;
     backup(file);
     fs.mkdirSync(path.dirname(file), {recursive: true});
-    fs.writeFileSync(file, content);
+    // Running sessions read these files: replace them in one step, so no hook loads a half-written file.
+    if (old === null) { fs.writeFileSync(file, content); return; }
+    const target = fs.realpathSync(file), tmp = `${target}.${process.pid}.tmp`;
+    try {
+      const {mode} = fs.statSync(target);
+      fs.writeFileSync(tmp, content, {mode}); // An error here (for example a full disk) leaves the old file complete.
+      fs.chmodSync(tmp, mode);
+      try { fs.renameSync(tmp, target); }
+      catch { fs.writeFileSync(target, content); } // for example a file that another program holds open
+    } finally { fs.rmSync(tmp, {force: true}); }
   };
   const step = (name, fn) => { try { fn(); } catch (e) { errors.push(`${name}: ${e.message}`); } };
   const readJson = (file, fallback) => {
@@ -200,7 +214,10 @@ export function run(argv, log = console.log) {
   log(`Agents: ${selected.length ? selected.join(', ') : 'none found'}${skipped.length ? ` · skipped: ${skipped.join(', ')}` : ''}`);
 
   step('runtime', () => {
-    for (const f of fs.readdirSync(path.join(REPO, 'runtime')).filter(f => f.endsWith('.mjs'))) {
+    // Imported files first and the guard last: a hook that runs during the update must find every export that a new file needs.
+    const order = ['paths.mjs', 'workspace.mjs', 'policy.mjs', 'coord.mjs', 'usage.mjs'];
+    const rank = f => f === 'guard.mjs' ? 99 : order.includes(f) ? order.indexOf(f) : 50;
+    for (const f of fs.readdirSync(path.join(REPO, 'runtime')).filter(f => f.endsWith('.mjs')).sort((a, b) => rank(a) - rank(b))) {
       write(path.join(collab, 'runtime', f), fs.readFileSync(path.join(REPO, 'runtime', f), 'utf8'));
     }
     for (const f of ['AGENT_WORKFLOW.md', 'PROTOCOL.md']) {

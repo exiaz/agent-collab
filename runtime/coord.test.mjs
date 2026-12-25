@@ -1050,6 +1050,20 @@ recordClaudeUsage({plan:{status:'ok',windows:[{label:'5-hour',percentUsed:10}]}}
  assert.equal(x.status,0,x.stderr);assert.ok(JSON.parse(x.stdout).every(p=>path.isAbsolute(p)));
  assert.deepEqual(readdirSync(path.join(cwd,'AI Config Manager')),[]);
 });
+test('A git.exe in the project folder does not replace the real git',()=>{
+ const r=path.join(base,'planted-git'),sub=path.join(r,'sub');mkdirSync(sub,{recursive:true});execFileSync('git',['init','-q'],{cwd:r,windowsHide:true});
+ // Not a valid program: when Windows selects it, git fails and workspace() falls back to the subfolder.
+ writeFileSync(path.join(sub,'git.exe'),'');
+ const env={...process.env};for(const k of Object.keys(env))if(/^NoDefaultCurrentDirectoryInExePath$/i.test(k))delete env[k];
+ const code=`import {workspace} from ${JSON.stringify(pathToFileURL(path.join(runtime,'workspace.mjs')).href)};console.log(workspace(process.argv[1]));`;
+ const x=spawnSync(process.execPath,['--input-type=module','-e',code,sub],{cwd:base,env,encoding:'utf8',windowsHide:true});
+ assert.equal(x.stdout.trim(),canonical(r),x.stderr);
+});
+test('Relative or empty app data values fall back to absolute paths',()=>{
+ const code=`import {LOCAL_APP_DATA,APP_DATA} from ${JSON.stringify(pathToFileURL(path.join(runtime,'paths.mjs')).href)};console.log(JSON.stringify([LOCAL_APP_DATA,APP_DATA]));`;
+ const x=spawnSync(process.execPath,['--input-type=module','-e',code],{env:{...process.env,LOCALAPPDATA:'relative/dir',APPDATA:''},encoding:'utf8',windowsHide:true});
+ assert.ok(JSON.parse(x.stdout).every(p=>path.isAbsolute(p)),x.stdout+x.stderr);
+});
 test('Stage 3: get_usage results are cached by the guard and drive UserPromptSubmit notes',()=>{
  const plan={plan:{status:'ok',windows:[{label:'5-hour limit',percentUsed:93,resetsAt:new Date(Date.now()+3600e3).toISOString()},{label:'Weekly · all models',percentUsed:40,resetsAt:new Date(Date.now()+86400e3).toISOString()}]}};
  assert.equal(usageMod.parseClaudeToolUsage([{type:'text',text:JSON.stringify(plan)}]).length,2);

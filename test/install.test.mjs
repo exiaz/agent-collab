@@ -99,6 +99,34 @@ test('an orphan start marker does not delete the user text below it', () => {
   }
 });
 
+test('markers quoted inside a line are user text, also with a BOM before the real block', () => {
+  const block = '<!-- a:start -->\nNEW\n<!-- a:end -->';
+  const quoted = 'Do not remove `<!-- a:start -->` and `<!-- a:end -->`.\n';
+  assert.equal(upsertBlocks(quoted, block), quoted + '\n' + block + '\n');
+  assert.equal(upsertBlocks('\uFEFF<!-- a:start -->\nold\n<!-- a:end -->\n' + quoted, block), '\uFEFF' + block + '\n' + quoted);
+});
+
+test('a failed write of the temporary file leaves the old file complete', t => {
+  const home = tmpHome(); fs.mkdirSync(path.join(home, '.claude'));
+  const settings = path.join(home, '.claude', 'settings.json'); fs.writeFileSync(settings, '{"theme":"dark"}');
+  const real = fs.writeFileSync;
+  t.mock.method(fs, 'writeFileSync', (file, ...rest) => { if (String(file).endsWith('.tmp')) throw Error('ENOSPC'); return real(file, ...rest); });
+  assert.equal(run(['--home', home, '--apply'], quiet), 1);
+  assert.equal(read(settings), '{"theme":"dark"}');
+});
+
+test('an update replaces files in one step, imported runtime files first, and keeps the file mode', () => {
+  const home = tmpHome(); fs.mkdirSync(path.join(home, '.claude'));
+  const settings = path.join(home, '.claude', 'settings.json'); fs.writeFileSync(settings, '{}', {mode: 0o600});
+  const out = [];
+  assert.equal(run(['--home', home, '--apply'], l => out.push(l)), 0);
+  const order = [...out.join('\n').matchAll(/runtime\/([a-z.]+)\.mjs$/gm)].map(m => m[1]);
+  assert.deepEqual(order.slice(0, 5), ['paths', 'workspace', 'policy', 'coord', 'usage']);
+  assert.equal(order.at(-1), 'guard');
+  assert.ok(!fs.readdirSync(home, {recursive: true}).some(f => String(f).endsWith('.tmp')));
+  if (process.platform !== 'win32') assert.equal(fs.statSync(settings).mode & 0o777, 0o600);
+});
+
 test('review fixes: shared hook groups, renamed install folder, unsafe path, linked config file', () => {
   const merged = mergeHooks({Stop: [{hooks: [{command: 'audit.exe'}, {command: 'node "/x/coord/runtime/guard.mjs" claude'}]}]}, {Stop: [{hooks: [{command: 'node "/y/runtime/guard.mjs" claude'}]}]});
   assert.deepEqual(merged.Stop, [{hooks: [{command: 'audit.exe'}]}, {hooks: [{command: 'node "/y/runtime/guard.mjs" claude'}]}]);

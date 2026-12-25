@@ -85,7 +85,7 @@ export function recordClaudeUsage(response, {file = CACHE_FILE, now = Date.now()
   if (!windows) return false;
   mergeProvider('claude', {checkedAt: now, source: 'get_usage', windows}, file);
   // Keep the AI Config Manager Claude usage file current too (the desktop app does not run the status line).
-  const target = acmFile ?? process.env.AGENT_COLLAB_ACM_CLAUDE_USAGE_FILE ?? path.join(LOCAL_APP_DATA, 'AI Config Manager', 'claude-usage.json');
+  const target = acmFile ?? (process.env.AGENT_COLLAB_ACM_CLAUDE_USAGE_FILE || path.join(LOCAL_APP_DATA, 'AI Config Manager', 'claude-usage.json'));
   if (existsSync(path.dirname(target))) {
     const find = re => windows.find(w => re.test(w.label));
     const rateLimits = {};

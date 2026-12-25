@@ -158,7 +158,8 @@ if (to === 'codex') {
   bin = agyBin;
   args = ['--sandbox', '--mode', mode === 'read' ? 'plan' : 'accept-edits', '--input-format', 'stream-json', '--output-format', 'stream-json', ...(opt.probe ? ['--model', opt.model ?? 'gemini-4-hydrogen-low'] : opt.model ? ['--model', opt.model] : []), ...(opt.effort ? ['--effort', opt.effort] : [])];
 } else {
-  const hit = spawnSync('where.exe', ['claude.exe'], {encoding: 'utf8', windowsHide: true}).stdout?.trim().split(/\r?\n/)[0];
+  // $PATH: limits the search to PATH; a plain name also matches the current project folder.
+  const hit = spawnSync('where.exe', ['$PATH:claude.exe'], {encoding: 'utf8', windowsHide: true}).stdout?.trim().split(/\r?\n/)[0];
   const packages = path.join(LOCAL_APP_DATA, 'Microsoft/WinGet/Packages');
   const fallback = existsSync(packages) ? readdirSync(packages).find(n => n.startsWith('Anthropic.ClaudeCode')) : null;
   bin = hit || (fallback && path.join(packages, fallback, 'claude.exe'));
