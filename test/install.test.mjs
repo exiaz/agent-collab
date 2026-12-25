@@ -109,6 +109,13 @@ test('an orphan start marker does not delete the user text below it', () => {
   }
 });
 
+test('a duplicate block is removed, and the text around it stays', () => {
+  const block = '<!-- a:start -->\nNEW\n<!-- a:end -->', old = n => `<!-- a:start -->\nold ${n}\n<!-- a:end -->\n`;
+  const once = upsertBlocks('top\n' + old(1) + 'middle\n' + old(2) + 'bottom\n', block);
+  assert.equal(once, 'top\n' + block + '\nmiddle\n\nbottom\n');
+  assert.equal(upsertBlocks(once, block), once);
+});
+
 test('markers quoted inside a line are user text, also with a BOM before the real block', () => {
   const block = '<!-- a:start -->\nNEW\n<!-- a:end -->';
   const quoted = 'Do not remove `<!-- a:start -->` and `<!-- a:end -->`.\n';
