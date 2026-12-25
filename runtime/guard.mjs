@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {createCoord, commonDir, sessionTaskId, actorSession, canonical, scopeContains, DIRTY_EXEMPT_MARKER} from './coord.mjs';
 import {classifyShell, splitShell, isCommitWorkerShell, hasExplicitDelegationPrompt, revokesDelegationPrompt, hasExplicitTakeoverPrompt, revokesTakeoverPrompt, takeoverAgents, shellDirtyTargets, expandHome, hasProjectStandingDelegation, shellPathToken, worktreeAddTarget, hasGitClean, nestedArgv, STANDING_FILES, hasStandingMarkerText, fileHasStandingMarkerText} from './policy.mjs';
 import {workspace, otherWorktrees, localGuard, localClaims, gitDirtyFiles} from './workspace.mjs';
-import {within, isAgentConfig} from './paths.mjs';
+import {within, isAgentConfig, exe} from './paths.mjs';
 import {quotaNote, maybeRefresh, recordClaudeUsage} from './usage.mjs';
 
 const agent = process.argv[2], ag = agent === 'antigravity';
@@ -358,7 +358,7 @@ try {
       if (delegated && verdict === 'self') deny('NESTED_DELEGATION', 'Workers cannot invoke the bridge.');
       if (literalRead) { if (ag) emit({decision: 'allow'}); process.exit(0); }
       if (removal && !worker && verdict === 'write') {
-        const git = (cwd2, ...a) => { const r = spawnSync('git', a, {cwd: cwd2, encoding: 'utf8', windowsHide: true, timeout: 5000}); return r.status === 0 ? r.stdout.trim() : null; };
+        const git = (cwd2, ...a) => { const r = spawnSync(exe('git'), a, {cwd: cwd2, encoding: 'utf8', windowsHide: true, timeout: 5000}); return r.status === 0 ? r.stdout.trim() : null; };
         const target = canonical(path.resolve(executionCwd, removal[1] ?? removal[2] ?? removal[3]));
         const targetHead = otherWorktrees(root).includes(target) && git(target, 'rev-parse', '--verify', 'HEAD');
         if (!targetHead || git(root, 'merge-base', targetHead, 'HEAD') !== targetHead) deny('UNSAFE_WORKTREE', 'The worktree must be registered, different from the active checkout, and already merged into HEAD.');
@@ -400,7 +400,7 @@ try {
       const paths = targets.map(p => canonical(path.resolve(cwd, p)));
       if (paths.some(p => /(?:^|\/)\.git(?:\/|$)/.test(p))) deny('PROTECTED_PATH', 'Do not edit Git metadata.');
       if (worker && paths.some(isAgentConfig)) deny('PROTECTED_PATH', 'Workers cannot modify agent configuration.');
-      const standingTargets = paths.filter(p => STANDING_FILES.has(path.basename(p)));
+      const standingTargets = paths.filter(p => STANDING_FILES.has(path.basename(p).toLowerCase()));
       if (standingTargets.length) {
         if (worker) deny('PROTECTED_PATH', 'Workers and native subagents cannot modify AGENTS.md, CLAUDE.md or GEMINI.md.');
         if (collectStrings(args).some(hasStandingMarkerText) && standingTargets.some(p => !fileHasStandingMarkerText(p))) deny('STANDING_GRANT_PROTECTED', 'Only the user may add a standing-delegation marker. Ask the user to add it manually.');

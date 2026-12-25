@@ -7,9 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-
-// Windows: do not start programs (where, cmd) from the current folder.
-process.env.NoDefaultCurrentDirectoryInExePath = '1';
+import {exe} from '../runtime/paths.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const AGENTS = ['claude', 'codex', 'antigravity'];
@@ -56,7 +54,7 @@ const readText = p => (exists(p) ? fs.readFileSync(p, 'utf8') : null);
 
 function onPath(cmd) {
   const win = process.platform === 'win32';
-  const r = spawnSync(win ? 'where' : 'which', [win ? `$PATH:${cmd}` : cmd], {stdio: 'ignore', windowsHide: true});
+  const r = spawnSync(exe(win ? 'where' : 'which'), [win ? `$PATH:${cmd}` : cmd], {stdio: 'ignore', windowsHide: true});
   return r.status === 0;
 }
 
@@ -74,7 +72,7 @@ export function detectAgents(home, usePath) {
 function hookPath(p) {
   if (process.platform !== 'win32' || !/\s/.test(p)) return {path: fwd(p), quoted: /\s/.test(p)};
   // Verbatim arguments: Node would otherwise escape the quotes that cmd needs around the path.
-  const r = spawnSync('cmd.exe', ['/d', '/s', '/c', `"for %I in ("${p}") do @echo %~sI"`], {encoding: 'utf8', windowsHide: true, windowsVerbatimArguments: true});
+  const r = spawnSync(exe('cmd'), ['/d', '/s', '/c', `"for %I in ("${p}") do @echo %~sI"`], {encoding: 'utf8', windowsHide: true, windowsVerbatimArguments: true});
   const short = (r.stdout || '').trim().split(/\r?\n/).pop();
   return short && !/\s/.test(short) ? {path: fwd(short), quoted: false} : {path: fwd(p), quoted: true};
 }

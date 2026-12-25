@@ -7,7 +7,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createCoord, sessionTaskId, CoordError, canonical, within, clearAbandonedLock, lockTaken} from './coord.mjs';
 import {workspace, localGuard, localClaims} from './workspace.mjs';
-import {isAgentConfig, LOCAL_APP_DATA, APP_DATA} from './paths.mjs';
+import {isAgentConfig, LOCAL_APP_DATA, APP_DATA, exe} from './paths.mjs';
 
 const output = o => process.stdout.write(JSON.stringify(o, null, 2) + '\n');
 const fail = (code, message) => { output({status: 'error', code, message}); process.exit(1); };
@@ -158,11 +158,10 @@ if (to === 'codex') {
   bin = agyBin;
   args = ['--sandbox', '--mode', mode === 'read' ? 'plan' : 'accept-edits', '--input-format', 'stream-json', '--output-format', 'stream-json', ...(opt.probe ? ['--model', opt.model ?? 'gemini-4-hydrogen-low'] : opt.model ? ['--model', opt.model] : []), ...(opt.effort ? ['--effort', opt.effort] : [])];
 } else {
-  // $PATH: limits the search to PATH; a plain name also matches the current project folder.
-  const hit = spawnSync('where.exe', ['$PATH:claude.exe'], {encoding: 'utf8', windowsHide: true}).stdout?.trim().split(/\r?\n/)[0];
+  const hit = exe('claude');
   const packages = path.join(LOCAL_APP_DATA, 'Microsoft/WinGet/Packages');
   const fallback = existsSync(packages) ? readdirSync(packages).find(n => n.startsWith('Anthropic.ClaudeCode')) : null;
-  bin = hit || (fallback && path.join(packages, fallback, 'claude.exe'));
+  bin = path.isAbsolute(hit) && existsSync(hit) ? hit : (fallback && path.join(packages, fallback, 'claude.exe'));
   if (!bin || !existsSync(bin)) { coord.release(task); cleanupProbe(); fail('CLI_UNAVAILABLE', 'Claude executable unavailable.'); }
   args = ['-p', '--output-format', 'text', '--no-session-persistence', '--permission-mode', mode === 'read' ? 'plan' : 'acceptEdits', ...(opt.model ? ['--model', opt.model] : []), ...(opt.effort ? ['--effort', opt.effort] : []), ...(opt.commit ? ['--allowedTools', 'Bash(git status:*)', 'Bash(git diff:*)', 'Bash(git add:*)', 'Bash(git commit:*)'] : [])];
 }
@@ -189,7 +188,7 @@ let hooksVerified = false;
 const digest = file => existsSync(file) && lstatSync(file).isFile() ? createHash('sha256').update(readFileSync(file)).digest('hex') : null;
 let child, timer, heartbeat, finished = false, cancelled = false, exitCode = null, stdout = '', stderr = '', agyResult, agyResultCount = 0, nativeSession;
 const auditFile = path.join(coord.dir, 'audit.log'), auditOffset = opt.probe ? (statSync(auditFile, {throwIfNoEntry: false})?.size ?? 0) : 0;
-const stop = () => { cancelled = true; if (!child?.pid || finished) return; if (process.platform === 'win32') spawnSync('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], {windowsHide: true, stdio: 'ignore', timeout: 10000}); else child.kill('SIGTERM'); };
+const stop = () => { cancelled = true; if (!child?.pid || finished) return; if (process.platform === 'win32') spawnSync(exe('taskkill'), ['/PID', String(child.pid), '/T', '/F'], {windowsHide: true, stdio: 'ignore', timeout: 10000}); else child.kill('SIGTERM'); };
 process.once('SIGINT', stop); process.once('SIGTERM', stop);
 
 try {

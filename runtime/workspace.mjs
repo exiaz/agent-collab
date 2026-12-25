@@ -1,15 +1,16 @@
 import {execFileSync} from 'node:child_process';
 import {existsSync, readFileSync, statSync} from 'node:fs';
 import path from 'node:path';
-import {canonical, within} from './paths.mjs';
+import {canonical, within, exe} from './paths.mjs';
+const GIT = exe('git');
 export function workspace(cwd) {
-  try { return canonical(execFileSync('git', ['rev-parse','--show-toplevel'], {cwd, encoding:'utf8', windowsHide:true, timeout:3000, stdio:['ignore','pipe','ignore']}).trim()); }
+  try { return canonical(execFileSync(GIT, ['rev-parse','--show-toplevel'], {cwd, encoding:'utf8', windowsHide:true, timeout:3000, stdio:['ignore','pipe','ignore']}).trim()); }
   catch { return canonical(cwd); }
 }
 // The other checkouts (main and linked worktrees) of the repository that owns root.
 export function otherWorktrees(root) {
   try {
-    return execFileSync('git', ['worktree', 'list', '--porcelain', '-z'], {cwd: root, encoding: 'utf8', windowsHide: true, timeout: 3000, stdio: ['ignore', 'pipe', 'ignore']})
+    return execFileSync(GIT, ['worktree', 'list', '--porcelain', '-z'], {cwd: root, encoding: 'utf8', windowsHide: true, timeout: 3000, stdio: ['ignore', 'pipe', 'ignore']})
       .split('\0').filter(f => f.startsWith('worktree ')).map(f => canonical(f.slice(9))).filter(p => p !== root);
   } catch { return []; }
 }
@@ -33,7 +34,7 @@ export function localClaims(paths, id) {
     const root = workspace(dir);
     if (!localGuard(root, 'claude') && !localGuard(root, 'codex')) continue;
     if (!stores.has(root)) {
-      const gitDir = execFileSync('git', ['rev-parse', '--git-common-dir'], {cwd: root, encoding: 'utf8', windowsHide: true, timeout: 3000}).trim();
+      const gitDir = execFileSync(GIT, ['rev-parse', '--git-common-dir'], {cwd: root, encoding: 'utf8', windowsHide: true, timeout: 3000}).trim();
       stores.set(root, {file: path.resolve(root, gitDir, 'msa-coord', 'state.json'), targets: []});
     }
     stores.get(root).targets.push(file);
@@ -72,7 +73,7 @@ export function gitDirtyFiles(worktree, targetPaths = null) {
     args.push('--', ...rels);
   }
   try {
-    const out = execFileSync('git', args, {cwd: worktree, encoding: 'utf8', windowsHide: true, timeout: 3000, stdio: ['ignore', 'pipe', 'ignore']});
+    const out = execFileSync(GIT, args, {cwd: worktree, encoding: 'utf8', windowsHide: true, timeout: 3000, stdio: ['ignore', 'pipe', 'ignore']});
     const dirty = new Set();
     const parts = out.split('\0');
     for (let i = 0; i < parts.length; i++) {

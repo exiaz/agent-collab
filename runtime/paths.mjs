@@ -2,7 +2,12 @@ import os from 'node:os';
 import path from 'node:path';
 import {existsSync,realpathSync} from 'node:fs';
 // Windows looks for a program without a path (git, taskkill) in the current folder first, so a git.exe in a project would run in every hook.
-process.env.NoDefaultCurrentDirectoryInExePath='1';
+// Node 20 ignores NoDefaultCurrentDirectoryInExePath, so find the full path in PATH here. A program that is not found gets a path that does not exist.
+export const exe=name=>{
+  if(process.platform!=='win32')return name;
+  const dir=(process.env.PATH??'').split(';').map(d=>d.replace(/"/g,'')).find(d=>path.isAbsolute(d)&&existsSync(path.join(d,name+'.exe')));
+  return path.join(dir??path.dirname(process.execPath),name+'.exe');
+};
 // Always absolute: a relative value would run or write files of the current project folder.
 const home=()=>{try{return os.homedir();}catch{return path.resolve('/');}}; // no HOME and no passwd entry: the guard must still load
 const absolute=(value,...fallback)=>value&&path.isAbsolute(value)?value:path.join(home(),...fallback);
