@@ -52,7 +52,7 @@ Delegasi mati secara default. Delegasi aktif untuk satu turn kalau prompt Anda m
 
 ## Instalasi
 
-Butuh Node.js 20 atau lebih baru, Git, dan minimal satu dari Claude Code, Codex, atau Antigravity.
+Butuh Node.js 20 atau lebih baru, Git, dan minimal satu dari Claude Code, Codex, atau Antigravity. Membaca history Codex atau Antigravity lewat skill `shared-conversation-history` butuh Node.js 22.13 atau lebih baru.
 
 ```sh
 git clone https://github.com/exiaz/agent-collab.git
@@ -117,6 +117,7 @@ Hapus entri hook yang berisi `agent-collab/runtime/guard.mjs` dari ketiga file h
 
 ```sh
 node --test test/install.test.mjs   # installer
+node --test test/history.test.mjs   # history reader
 node runtime/coord.test.mjs         # guard dan runtime koordinasi
 ```
 

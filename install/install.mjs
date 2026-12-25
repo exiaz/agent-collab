@@ -82,7 +82,8 @@ export function upsertBlocks(text, blocksText) {
   const blocks = [...blocksText.replace(/\r\n/g, '\n').matchAll(/<!-- ([a-z0-9-]+):start -->[\s\S]*?<!-- \1:end -->/g)];
   for (const [block, name] of blocks) {
     const body = block.replace(/\n/g, eol);
-    const re = new RegExp(`<!-- ${name}:start -->[\\s\\S]*?<!-- ${name}:end -->`);
+    // No second start marker inside a match: an orphan start marker must not pull user text into the replacement.
+    const re = new RegExp(`<!-- ${name}:start -->(?:(?!<!-- ${name}:start -->)[\\s\\S])*?<!-- ${name}:end -->`);
     if (re.test(out)) out = out.replace(re, () => body);
     else out = (out.trim() ? out.replace(/\s*$/, '') + eol + eol : '') + body + eol;
   }

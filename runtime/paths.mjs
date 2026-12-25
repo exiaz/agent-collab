@@ -1,5 +1,9 @@
+import os from 'node:os';
 import path from 'node:path';
 import {existsSync,realpathSync} from 'node:fs';
+// Always absolute: a relative fallback would run or write files of the current project folder.
+export const LOCAL_APP_DATA=process.env.LOCALAPPDATA||path.join(os.homedir(),'AppData','Local');
+export const APP_DATA=process.env.APPDATA||path.join(os.homedir(),'AppData','Roaming');
 export function canonical(value){
   let current=path.resolve(value),suffix=[];
   for(;;){

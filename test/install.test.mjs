@@ -88,6 +88,17 @@ test('helpers: block upsert and hook merge', () => {
   assert.deepEqual(merged, {Stop: [{hooks: [{command: 'new'}]}]});
 });
 
+test('an orphan start marker does not delete the user text below it', () => {
+  const block = '<!-- a:start -->\nNEW $& A\n<!-- a:end -->';
+  for (const eol of ['\n', '\r\n']) {
+    const user = ['top', '<!-- a:start -->', 'old', '# My rules', 'KEEP ME', ''].join(eol);
+    const once = upsertBlocks(user, block), twice = upsertBlocks(once, block);
+    assert.ok(once.startsWith(user.trimEnd()));
+    assert.equal(twice, once);
+    assert.equal(once.split('NEW $& A').length, 2);
+  }
+});
+
 test('review fixes: shared hook groups, renamed install folder, unsafe path, linked config file', () => {
   const merged = mergeHooks({Stop: [{hooks: [{command: 'audit.exe'}, {command: 'node "/x/coord/runtime/guard.mjs" claude'}]}]}, {Stop: [{hooks: [{command: 'node "/y/runtime/guard.mjs" claude'}]}]});
   assert.deepEqual(merged.Stop, [{hooks: [{command: 'audit.exe'}]}, {hooks: [{command: 'node "/y/runtime/guard.mjs" claude'}]}]);

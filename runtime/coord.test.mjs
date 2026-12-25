@@ -1039,6 +1039,17 @@ test('Stage 3: quota note follows the 70/90/95 thresholds and never guesses',()=
  assert.equal(usageMod.quotaNote('claude',cacheOf(99,20,30),T0+2*3600e3+1),'');
 });
 
+test('Without LOCALAPPDATA the usage paths stay outside the current folder',()=>{
+ const cwd=path.join(base,'no-local-appdata'),home=path.join(base,'empty-home');mkdirSync(path.join(cwd,'AI Config Manager'),{recursive:true});mkdirSync(home,{recursive:true});
+ const env={...process.env,USERPROFILE:home,HOME:home};
+ for(const k of Object.keys(env))if(/^(LOCALAPPDATA|APPDATA|AGENT_COLLAB_ACM_CLAUDE_USAGE_FILE)$/i.test(k))delete env[k];
+ const url=f=>JSON.stringify(pathToFileURL(path.join(runtime,f)).href);
+ const code=`import {recordClaudeUsage} from ${url('usage.mjs')};import {LOCAL_APP_DATA,APP_DATA} from ${url('paths.mjs')};
+recordClaudeUsage({plan:{status:'ok',windows:[{label:'5-hour',percentUsed:10}]}},{file:${JSON.stringify(path.join(base,'no-local-usage.json'))}});console.log(JSON.stringify([LOCAL_APP_DATA,APP_DATA]));`;
+ const x=spawnSync(process.execPath,['--input-type=module','-e',code],{cwd,env,encoding:'utf8',windowsHide:true});
+ assert.equal(x.status,0,x.stderr);assert.ok(JSON.parse(x.stdout).every(p=>path.isAbsolute(p)));
+ assert.deepEqual(readdirSync(path.join(cwd,'AI Config Manager')),[]);
+});
 test('Stage 3: get_usage results are cached by the guard and drive UserPromptSubmit notes',()=>{
  const plan={plan:{status:'ok',windows:[{label:'5-hour limit',percentUsed:93,resetsAt:new Date(Date.now()+3600e3).toISOString()},{label:'Weekly · all models',percentUsed:40,resetsAt:new Date(Date.now()+86400e3).toISOString()}]}};
  assert.equal(usageMod.parseClaudeToolUsage([{type:'text',text:JSON.stringify(plan)}]).length,2);

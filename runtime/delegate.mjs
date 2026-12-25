@@ -7,7 +7,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createCoord, sessionTaskId, CoordError, canonical, within, clearAbandonedLock, lockTaken} from './coord.mjs';
 import {workspace, localGuard, localClaims} from './workspace.mjs';
-import {isAgentConfig} from './paths.mjs';
+import {isAgentConfig, LOCAL_APP_DATA, APP_DATA} from './paths.mjs';
 
 const output = o => process.stdout.write(JSON.stringify(o, null, 2) + '\n');
 const fail = (code, message) => { output({status: 'error', code, message}); process.exit(1); };
@@ -67,7 +67,7 @@ if (!identity.session && !identity.agent) { const sole = coord.soleAuthorizedSes
 let parent; try { parent = coord.parent(identity, {requireDelegationAuth: true, allowAnyWorktree: !!opt.probe}); } catch (e) { fail(e.code ?? 'COORD', e.message); }
 if (identity.agent === to && !opt.probe) fail('SAME_AGENT', 'Use native task tools for the same agent.');
 
-const agyBin = ag ? path.join(process.env.LOCALAPPDATA ?? '', 'agy/bin/agy.exe') : null;
+const agyBin = ag ? path.join(LOCAL_APP_DATA, 'agy/bin/agy.exe') : null;
 const proofFile = fileURLToPath(new URL('../state/antigravity-worker-probe.json', import.meta.url));
 const hash = value => createHash('sha256').update(value).digest('hex');
 const sleepMs = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -150,7 +150,7 @@ try {
 
 let bin, args;
 if (to === 'codex') {
-  const js = path.join(process.env.APPDATA ?? '', 'npm/node_modules/@openai/codex/bin/codex.js');
+  const js = path.join(APP_DATA, 'npm/node_modules/@openai/codex/bin/codex.js');
   if (!existsSync(js)) { coord.release(task); cleanupProbe(); fail('CLI_UNAVAILABLE', 'Installed Codex node entrypoint is unavailable.'); }
   bin = process.execPath;
   args = [js, '--no-daemon', 'exec', '--cd', cwd, '--sandbox', mode === 'read' ? 'read-only' : 'workspace-write', '--skip-git-repo-check', '--ephemeral', ...(opt.model ? ['-m', opt.model] : []), ...(opt.effort ? ['-c', `model_reasoning_effort="${opt.effort}"`] : []), '-o', path.join(dir, 'last.txt'), '-'];
@@ -159,7 +159,7 @@ if (to === 'codex') {
   args = ['--sandbox', '--mode', mode === 'read' ? 'plan' : 'accept-edits', '--input-format', 'stream-json', '--output-format', 'stream-json', ...(opt.probe ? ['--model', opt.model ?? 'gemini-4-hydrogen-low'] : opt.model ? ['--model', opt.model] : []), ...(opt.effort ? ['--effort', opt.effort] : [])];
 } else {
   const hit = spawnSync('where.exe', ['claude.exe'], {encoding: 'utf8', windowsHide: true}).stdout?.trim().split(/\r?\n/)[0];
-  const packages = path.join(process.env.LOCALAPPDATA ?? '', 'Microsoft/WinGet/Packages');
+  const packages = path.join(LOCAL_APP_DATA, 'Microsoft/WinGet/Packages');
   const fallback = existsSync(packages) ? readdirSync(packages).find(n => n.startsWith('Anthropic.ClaudeCode')) : null;
   bin = hit || (fallback && path.join(packages, fallback, 'claude.exe'));
   if (!bin || !existsSync(bin)) { coord.release(task); cleanupProbe(); fail('CLI_UNAVAILABLE', 'Claude executable unavailable.'); }

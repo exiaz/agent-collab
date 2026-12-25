@@ -4,6 +4,7 @@ import {execFileSync, spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {LOCAL_APP_DATA} from './paths.mjs';
 
 const STATE_DIR = fileURLToPath(new URL('../state/', import.meta.url));
 export const CACHE_FILE = path.join(STATE_DIR, 'usage.json');
@@ -14,7 +15,7 @@ const LOCK_STALE_MS = 2 * 60 * 1000;
 const MAX_AGE_MS = {claude: 30 * 60 * 1000, codex: 60 * 60 * 1000, antigravity: 60 * 60 * 1000};
 const SUCCESSION = ['claude', 'codex', 'antigravity'];
 const NAMES = {claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity'};
-const ACM_CLI = path.join(process.env.LOCALAPPDATA ?? '', 'Programs', 'AI Config Manager', 'bin', 'acm-cli.exe');
+const ACM_CLI = path.join(LOCAL_APP_DATA, 'Programs', 'AI Config Manager', 'bin', 'acm-cli.exe');
 
 const pct = v => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 100;
 
@@ -84,7 +85,7 @@ export function recordClaudeUsage(response, {file = CACHE_FILE, now = Date.now()
   if (!windows) return false;
   mergeProvider('claude', {checkedAt: now, source: 'get_usage', windows}, file);
   // Keep the AI Config Manager Claude usage file current too (the desktop app does not run the status line).
-  const target = acmFile ?? process.env.AGENT_COLLAB_ACM_CLAUDE_USAGE_FILE ?? path.join(process.env.LOCALAPPDATA ?? '', 'AI Config Manager', 'claude-usage.json');
+  const target = acmFile ?? process.env.AGENT_COLLAB_ACM_CLAUDE_USAGE_FILE ?? path.join(LOCAL_APP_DATA, 'AI Config Manager', 'claude-usage.json');
   if (existsSync(path.dirname(target))) {
     const find = re => windows.find(w => re.test(w.label));
     const rateLimits = {};

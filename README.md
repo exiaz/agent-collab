@@ -52,7 +52,7 @@ Delegation is off by default. It is on for one turn when your prompt asks for it
 
 ## Install
 
-Requirements: Node.js 20 or newer, Git, and at least one of Claude Code, Codex, or Antigravity.
+Requirements: Node.js 20 or newer, Git, and at least one of Claude Code, Codex, or Antigravity. Reading Codex or Antigravity history with the `shared-conversation-history` skill needs Node.js 22.13 or newer.
 
 ```sh
 git clone https://github.com/exiaz/agent-collab.git
@@ -117,6 +117,7 @@ Remove the hook entries that contain `agent-collab/runtime/guard.mjs` from the t
 
 ```sh
 node --test test/install.test.mjs   # installer
+node --test test/history.test.mjs   # history reader
 node runtime/coord.test.mjs         # guard and coordination runtime
 ```
 

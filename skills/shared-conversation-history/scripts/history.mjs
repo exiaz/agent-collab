@@ -1,6 +1,5 @@
 import { createReadStream, existsSync, readdirSync, statSync, realpathSync } from 'node:fs';
 import { createInterface } from 'node:readline';
-import { DatabaseSync } from 'node:sqlite';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,8 +14,10 @@ const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const normalized = value => path.resolve(value.replace(/^\\\\\?\\/, '')).replaceAll('\\', '/').toLowerCase().replace(/\/$/, '');
 const sameProject = (actual, requested) => !requested || normalized(actual) === normalized(requested);
 
-function database(file, callback) {
+async function database(file, callback) {
   if (!existsSync(file)) throw new Error(`History store unavailable: ${file}`);
+  // Loaded on demand: Node 20 has no node:sqlite, and Claude history does not need it.
+  const { DatabaseSync } = await import('node:sqlite').catch(() => { throw new Error('This history store needs Node.js 22.13 or newer (node:sqlite).'); });
   const db = new DatabaseSync(file, { readOnly: true });
   try { return callback(db); } finally { db.close(); }
 }
@@ -115,7 +116,7 @@ export async function list(project, limit) {
 export async function read(provider, id, limit) {
   if (!Object.hasOwn(roots, provider) || !uuid.test(id)) throw new Error('Use provider codex|claude|antigravity and a valid session UUID.');
   if (provider === 'antigravity') {
-    const chunks = database(path.join(roots.antigravity, 'conversation_summaries.db'), db => db.prepare(
+    const chunks = await database(path.join(roots.antigravity, 'conversation_summaries.db'), db => db.prepare(
       'SELECT chunk_index chunk,user_body,agent_body FROM conversations_fts WHERE conversation_id=? AND chunk_index>=0 ORDER BY chunk_index'
     ).all(id));
     if (!chunks.length) throw new Error('No indexed conversation text found. AG may not have indexed this session yet.');
@@ -123,7 +124,7 @@ export async function read(provider, id, limit) {
       messages: bounded(chunks.flatMap(chunk => [{ role: 'user', text: chunk.user_body, chunk: chunk.chunk }, { role: 'assistant', text: chunk.agent_body, chunk: chunk.chunk }]).filter(item => item.text?.trim()), limit) };
   }
   const row = provider === 'codex'
-    ? database(path.join(roots.codex, 'state_5.sqlite'), db => db.prepare('SELECT rollout_path source FROM threads WHERE id=?').get(id))
+    ? await database(path.join(roots.codex, 'state_5.sqlite'), db => db.prepare('SELECT rollout_path source FROM threads WHERE id=?').get(id))
     : claudeFiles().find(file => file.id === id);
   if (!row || !inside(row.source, roots[provider])) throw new Error('Session not found in this provider history store.');
   let recent = [];
