@@ -165,6 +165,13 @@ test('the MCP server offers the search and checks its arguments', () => {
   assert.equal(replies[4].isError, true);
 });
 
+test('the command also runs through a linked skill folder', () => {
+  const link = path.join(dir, 'linked-skill');
+  fs.symlinkSync(fileURLToPath(new URL('../skills/shared-conversation-history', import.meta.url)), link, process.platform === 'win32' ? 'junction' : 'dir');
+  const out = spawnSync(process.execPath, [path.join(link, 'scripts', 'history.mjs'), 'list', '--project', project], { encoding: 'utf8', timeout: 20_000 });
+  assert.ok(JSON.parse(out.stdout).sessions.some(s => s.id === id), out.stderr);
+});
+
 test('main rejects a limit outside 1..100', async () => {
   for (const limit of ['0', '101', 'x']) await assert.rejects(main(['list', '--limit', limit]), /1\.\.100/);
 });

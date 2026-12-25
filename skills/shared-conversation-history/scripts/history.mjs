@@ -243,7 +243,8 @@ export async function main(args) {
   throw new Error('Usage: history.mjs list [--project PATH] [--limit N] | search WORDS --project PATH [--limit N] | read codex|claude|antigravity UUID [--limit N]');
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// Node gives import.meta.url without links, but argv[1] as typed: a skill folder is often a link.
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try { console.log(JSON.stringify(await main(process.argv.slice(2)), null, 2)); }
   catch (error) { console.error(JSON.stringify({ error: error.message })); process.exitCode = 1; }
 }

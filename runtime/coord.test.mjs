@@ -1,7 +1,7 @@
 import test from 'node:test';
 import {createHash,randomUUID} from 'node:crypto';
 import assert from 'node:assert/strict';
-import {mkdtempSync,mkdirSync,cpSync,writeFileSync,readFileSync,rmSync,existsSync,statSync,realpathSync,utimesSync,readdirSync} from 'node:fs';
+import {mkdtempSync,mkdirSync,cpSync,writeFileSync,readFileSync,rmSync,existsSync,statSync,realpathSync,utimesSync,readdirSync,symlinkSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {pathToFileURL,fileURLToPath} from 'node:url';
@@ -1076,6 +1076,14 @@ recordClaudeUsage({plan:{status:'ok',windows:[{label:'5-hour',percentUsed:10}]}}
  const x=spawnSync(process.execPath,['--input-type=module','-e',code],{cwd,env,encoding:'utf8',windowsHide:true});
  assert.equal(x.status,0,x.stderr);assert.ok(JSON.parse(x.stdout).every(p=>path.isAbsolute(p)));
  assert.deepEqual(readdirSync(path.join(cwd,'AI Config Manager')),[]);
+});
+test('usage.mjs refresh also runs through a linked runtime folder',()=>{
+ const link=path.join(base,'linked-runtime'),empty=path.join(base,'no-acm'),before=existsSync(usageFile)?readFileSync(usageFile):null;mkdirSync(empty);
+ symlinkSync(runtime,link,process.platform==='win32'?'junction':'dir');
+ // Without AI Config Manager the refresh fails, but it records the attempt. A skipped refresh exits 0 and records nothing.
+ const at=Date.now(),x=spawnSync(process.execPath,[path.join(link,'usage.mjs'),'refresh'],{env:{...process.env,LOCALAPPDATA:empty},encoding:'utf8',windowsHide:true});
+ assert.equal(x.status,1,x.stderr);assert.ok(JSON.parse(readFileSync(usageFile,'utf8')).refreshedAt>=at);
+ before?writeFileSync(usageFile,before):rmSync(usageFile);
 });
 test('A git.exe in the project folder does not replace the real git',()=>{
  const r=path.join(base,'planted-git'),sub=path.join(r,'sub');mkdirSync(sub,{recursive:true});execFileSync('git',['init','-q'],{cwd:r,windowsHide:true});

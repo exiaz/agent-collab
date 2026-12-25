@@ -4,7 +4,7 @@ import {execFileSync, spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {LOCAL_APP_DATA, replaceFile} from './paths.mjs';
+import {LOCAL_APP_DATA, canonical, replaceFile} from './paths.mjs';
 
 const STATE_DIR = fileURLToPath(new URL('../state/', import.meta.url));
 export const CACHE_FILE = path.join(STATE_DIR, 'usage.json');
@@ -162,7 +162,7 @@ export function maybeRefresh({file = CACHE_FILE, now = Date.now()} = {}) {
   } catch { return false; }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url) && process.argv[2] === 'refresh') {
+if (process.argv[1] && canonical(process.argv[1]) === canonical(fileURLToPath(import.meta.url)) && process.argv[2] === 'refresh') {
   try {
     mkdirSync(STATE_DIR, {recursive: true});
     // --locked: the hook already holds the refresh lock for this process.

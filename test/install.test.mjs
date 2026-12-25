@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import {run, upsertBlocks, mergeHooks} from '../install/install.mjs';
 
 const tmpHome = () => fs.mkdtempSync(path.join(os.tmpdir(), 'agent-collab-home-'));
@@ -14,6 +16,13 @@ test('dry run writes nothing', () => {
   const home = tmpHome(); fs.mkdirSync(path.join(home, '.claude'));
   assert.equal(run(['--home', home], quiet), 0);
   assert.deepEqual(fs.readdirSync(home), ['.claude']);
+});
+
+test('the installer also runs through a linked repository folder', () => {
+  const link = path.join(tmpHome(), 'repo');
+  fs.symlinkSync(fileURLToPath(new URL('..', import.meta.url)), link, process.platform === 'win32' ? 'junction' : 'dir');
+  const out = spawnSync(process.execPath, [path.join(link, 'install', 'install.mjs'), '--help'], {encoding: 'utf8', windowsHide: true});
+  assert.match(out.stdout, /^Usage:/);
 });
 
 test('only Claude installed: Codex and Antigravity are skipped without failure', () => {

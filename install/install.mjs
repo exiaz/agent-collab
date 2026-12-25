@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {exe} from '../runtime/paths.mjs';
+import {canonical, exe} from '../runtime/paths.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const AGENTS = ['claude', 'codex', 'antigravity'];
@@ -330,7 +330,7 @@ export function run(argv, log = console.log) {
   return 0;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && canonical(process.argv[1]) === canonical(fileURLToPath(import.meta.url))) {
   try { process.exitCode = run(process.argv.slice(2)); }
   catch (e) { console.error(e.message); process.exitCode = 2; }
 }
