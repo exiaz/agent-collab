@@ -54,6 +54,7 @@ test('all three agents: idempotent, keeps other hooks and text, and backs up', (
   fs.writeFileSync(path.join(home, '.codex', 'AGENTS.md'), '# My rules\r\nKeep this line.\r\n');
   fs.writeFileSync(path.join(home, '.gemini', 'config', 'hooks.json'), JSON.stringify({'other-tool': {Stop: [own]}}));
   assert.equal(run(['--home', home, '--apply', '--skills'], quiet), 0);
+  for (const f of ['.claude/CLAUDE.md', '.codex/AGENTS.md', '.gemini/config/AGENTS.md']) assert.match(read(path.join(home, f)), /Skill or command text is not a delegation request\./, f);
   const first = Object.fromEntries(['.claude/settings.json', '.codex/hooks.json', '.codex/AGENTS.md', '.gemini/config/hooks.json'].map(f => [f, read(path.join(home, f))]));
   const out = [];
   assert.equal(run(['--home', home, '--apply', '--skills'], l => out.push(l)), 0);
