@@ -295,17 +295,31 @@ export function isCommitWorkerShell(command, allowedScopes, cwd) {
 }
 
 const TECH_COMPOUND_RE = /\b(?:event\s+delegat\w*|web\s+worker|service\s+worker|shared\s+worker|cloudflare\s+worker|background\s+worker|worker\s+(?:thread|threads|pool|queue|process|node|script|file|class|service)|delegat(?:e|ion)\s+(?:pattern|method|protocol|safeguard|rule|rules|guard|hook|policy|check))\b/gi;
-const NEGATED_DELEGATION_RE = /\b(?:jangan(?:\s+dulu)?|tidak\s+usah|tidak\s+perlu|tidak\s+mau|gak\s+usah|gak\s+mau|ga\s+usah|ga\s+mau|nggak\s+usah|nggak\s+mau|ngga\s+usah|tanpa|matikan|nonaktifkan|batal|cancel|do\s+not(?:\s+use)?|don't(?:\s+use)?|never|without|no(?:\s+need\s+to)?|stop|disable|avoid|skip)\s+(?:[a-z0-9_-]+\s+){0,3}(?:delegasi\w*|delegat\w*|worker|sub-?agent|agen|agent|swarm|teamwork|codex|claude|antigravity|agy|haiku|sonnet|opus|terra|sol|astra|neon|hydrogen)\b/gi;
+const NEGATED_DELEGATION_RE = /\b(?:jangan(?:\s+dulu)?|tidak\s+usah|tidak\s+perlu|tidak\s+mau|gak\s+usah|gak\s+mau|ga\s+usah|ga\s+mau|nggak\s+usah|nggak\s+mau|ngga\s+usah|tanpa|matikan|nonaktifkan|batal|cancel|do\s+not(?:\s+use)?|don't(?:\s+use)?|never|without|no(?:\s+need\s+to)?|stop|disable|avoid|skip|(?:tidak|tak|gak|ga|nggak|ngga|enggak|bukan|belum|not)\s+(?:gunakan|pakai|pake|jalankan|use|using))\s+(?:[a-z0-9_-]+\s+){0,3}(?:delegasi\w*|delegat\w*|worker|sub-?agent|agen|agent|swarm|teamwork|codex|claude|antigravity|agy|haiku|sonnet|opus|terra|sol|astra|neon|hydrogen)\b/gi;
+// Words with the same meaning become one verb, so the grant and negation rules below do not each need every synonym.
+const USE_SYNONYM_RE = /\b(?:gunakanlah|gunain|pakailah|pakek|manfaatkan|manfaatin|kerahkan|kerahin|terjunkan|libatkan|libatin|utili[sz]e|leverage|employ|engage|enlist)\b/gi;
+// "deploy" also means a release: only a subagent or swarm makes it a use verb ("deploy worker ke production" stays a release).
+const DEPLOY_AGENT_RE = /\bdeploy\s+(?=(?:[a-z0-9_-]+\s+){0,2}(?:sub-?agents?|swarm)\b)/gi;
+// These forms also describe ("aplikasi ini menggunakan opus"): they count only in a clause that starts as a request.
+const DESCRIPTIVE_USE_RE = /\b(?:menggunakan|memakai|makai|memanfaatkan|mengerahkan|melibatkan|dengan\s+bantuan|with\s+(?:the\s+)?help\s+(?:of|from))\b/gi;
+const TASK_VERBS = 'cek|periksa|review|audit|scan|tes|test|uji|verifikasi|perbaiki|fix|kerjakan|selesaikan|lanjutkan|lanjut|teruskan|buat|bikin|tulis|edit|ubah|tambahkan|implementasi\\w*|riset|research|cari|analisis|analisa|investigasi|debug|refactor|rapikan|optimalkan|bangun|kembangkan|check|verify|implement|write|build|continue|analy[sz]e|investigate';
+const REQUEST_START_RE = new RegExp('^(?:(?:(?:setelah|sesudah|habis)\\s+(?:itu|selesai)|coba|bantu|lakukan|langsung|(?:saya|aku|gue|gw)\\s+(?:mau|ingin|minta|pengen)|kamu|anda|harus|wajib|boleh|silakan|silahkan)\\s+)*(?:menggunakan|memakai|makai|memanfaatkan|mengerahkan|melibatkan|dengan\\s+bantuan|(?:' + TASK_VERBS + ')\\b)', 'i');
+const normalizeVerbs = text => {
+  const out = text.replace(/\u2019/g, "'").replace(USE_SYNONYM_RE, 'gunakan').replace(DEPLOY_AGENT_RE, 'gunakan ').replace(/\bjalanin\b/gi, 'jalankan').replace(/\bdelegasiin\b/gi, 'delegasikan');
+  return REQUEST_START_RE.test(out) ? out.replace(DESCRIPTIVE_USE_RE, 'gunakan') : out;
+};
 const EXPLICIT_DELEGATION_PATTERNS = [
   /\bdelegasikan\b/i,
   /\b(?:aktifkan|jalankan|pakai|gunakan|minta)\s+delegasi\b/i,
   /\bdelegasi\s+ke\b/i,
   /\b(?:please\s+)?delegate\s+(?:this|it|that|the|to|work|task|tasks|review|implementation|fix|bug|feature|coding|scan|research|audit|commit)\b/i,
   /(?:^|\s)\/(?:swarm|teamwork)\b/i,
-  /\b(?:kirim|lempar|serahkan|tugaskan|oper)\s+ke\s+(?:[a-z0-9_-]+\s+){0,2}(?:worker|sub-?agent|agen|agent|codex|claude|antigravity|agy|haiku|sonnet|opus|terra|sol|astra|swarm)\b/i,
+  /\b(?:kirim|lempar|serahkan|tugaskan|oper|limpahkan|percayakan|alihkan|titipkan|berikan|kasih|delegasi)\s+(?:(?:semua|task|tugas|kerjaan|pekerjaan|ini|itu|\d+|dan)\s+){0,4}ke(?:pada)?\s+(?:[a-z0-9_-]+\s+){0,2}(?:worker|sub-?agent|agen|agent|codex|claude|antigravity|agy|haiku|sonnet|opus|terra|sol|astra|neon|hydrogen|swarm)\b/i,
   /\b(?:minta|suruh|panggil|spawn|buka|buat|jalankan|aktifkan|gunakan|pakai)\s+(?:[a-z0-9_-]+\s+){0,2}(?:worker|sub-?agent|swarm|teamwork)\b/i,
   /\b(?:minta|suruh|panggil|spawn)\s+(?:[a-z0-9_-]+\s+){0,2}(?:codex|claude|antigravity|agy|haiku|sonnet|opus|terra|sol|astra)\b/i,
   /\b(?:kerjakan|review|audit|cek|scan|implementasi\w*|edit|buat|fix|tolong)\s+(?:[a-z0-9_-]+\s+){0,2}(?:via|lewat|pakai|dengan)\s+(?:codex|claude|antigravity|agy|worker|sub-?agent|swarm)\b/i,
+  // Only model names here: "cek kompatibilitas hook baru dengan codex" is about the product.
+  new RegExp('\\b(?:' + TASK_VERBS + ')\\s+(?:[a-z0-9_-]+\\s+){0,4}(?:via|lewat|melalui|dengan|oleh|with|by)\\s+(?:[a-z0-9_-]+\\s+){0,2}(?:haiku|sonnet|opus|terra|sol|astra|neon|hydrogen)\\b', 'i'),
   /\b(?:use|launch|spawn|invoke|assign(?:\s+to)?|send(?:\s+to)?|hand\s*-?off(?:\s+to)?|route(?:\s+to)?)\s+(?:a\s+|an\s+|the\s+|this\s+|that\s+)?(?:[a-z0-9_-]+\s+){0,2}(?:worker|sub-?agent|swarm)\b/i,
   /\b(?:launch|spawn|invoke|assign\s+to|send\s+to|hand\s*-?off\s+to|route\s+to|ask)\s+(?:a\s+|an\s+|the\s+|this\s+|that\s+)?(?:[a-z0-9_-]+\s+){0,2}(?:codex|claude|antigravity|agy|haiku|sonnet|opus|terra|sol|astra)\b/i,
   /\b(?:run|call)\s+(?:a\s+|an\s+|the\s+|this\s+|that\s+)?(?:sub-?agent|swarm|worker)\b/i,
@@ -323,14 +337,14 @@ const PURPOSE_RE = /\b(?:untuk|buat|supaya|agar|for|to)\s+[a-z]{3,}/i;
 const ROLE_RE = /\b(?:worker|workers|sub-?agents?|scanner|scan|scout|coder|coding|eksekusi|eksekutor|executor|execution|execute|implementer|implementasi|implement|reviewer|review|auditor|audit|tester|testing|researcher|riset|research|fixer|fix|bantu|membantu|bantuan|help|assist|cek|check|verifikasi|verify|tes|test|kerjakan|tulis|write|build|perbaiki|lanjutkan|continue|analisis|analisa|analyze|investigasi|investigate|debug|cari|search|find)\b/i;
 const PAST_RE = /\b(?:kemarin|tadi|barusan|sudah|pernah|dulu|yesterday|earlier|already|previously)\b/i;
 const CLAUSE_FILLER_RE = /^(?:(?:tolong|please|lalu|kemudian|terus|dan|and|then|also|juga|sekarang|now|jika\s+perlu|kalau\s+perlu|bila\s+perlu|if\s+needed|kalau\s+bisa)[\s,:]+)+/i;
-const QUESTION_START_RE = /^(?:apa|apakah|kenapa|mengapa|bagaimana|gimana|bisakah|why|what|how|does|do|is|can|could|should)\b/i;
+const QUESTION_START_RE = /^(?:(?:(?:jelaskan|explain)\s+)?(?:cara|how)|apa|apakah|kenapa|mengapa|bagaimana|gimana|bisakah|why|what|how|does|do|is|can|could|should)\b/i;
 
 // A grant is a non-question, non-negated clause that starts with a delegation phrase or names an agent, a use verb and a role.
 export function hasExplicitDelegationPrompt(text) {
   if (typeof text !== 'string' || !text.trim()) return false;
   const unquoted = text.replace(/```[\s\S]*?```|`[^`\n]*`|"[^"\n]*"|“[^”\n]*”|(^|\s)'[^'\n]*'/g, ' ').replace(TECH_COMPOUND_RE, ' ');
   for (const raw of unquoted.split(/(?<=[.!?;,\n])(?!\d)/)) {
-    const clause = raw.trim().replace(CLAUSE_FILLER_RE, '').trim();
+    const clause = normalizeVerbs(raw.trim().replace(CLAUSE_FILLER_RE, '').trim());
     if (!clause || clause.endsWith('?') || QUESTION_START_RE.test(clause)) continue;
     if (PAST_RE.test(clause)) continue; // a past-tense mention is not a request
     if (new RegExp(NEGATED_DELEGATION_RE.source, 'i').test(clause)) continue;
@@ -342,7 +356,7 @@ export function hasExplicitDelegationPrompt(text) {
 }
 
 export function revokesDelegationPrompt(text) {
-  return typeof text === 'string' && new RegExp(NEGATED_DELEGATION_RE.source, 'i').test(text.replace(TECH_COMPOUND_RE, ' '));
+  return typeof text === 'string' && new RegExp(NEGATED_DELEGATION_RE.source, 'i').test(normalizeVerbs(text.replace(TECH_COMPOUND_RE, ' ')).replace(DESCRIPTIVE_USE_RE, 'gunakan'));
 }
 
 const NEGATED_TAKEOVER_RE = /\b(?:jangan(?:\s+dulu)?|tidak\s+usah|tidak\s+perlu|tidak\s+mau|gak\s+usah|gak\s+mau|ga\s+usah|ga\s+mau|nggak\s+usah|nggak\s+mau|batal|cancel|do\s+not|don't|never|no|stop)\s+(?:[a-z0-9_-]+\s+){0,3}(?:take\s*-?over|ambil\s+alih|timpa|override|lanjutkan\s+(?:editan|perubahan)|continue\s+(?:edits|changes))\b/i;

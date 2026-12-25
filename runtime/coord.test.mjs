@@ -900,6 +900,12 @@ const gitRepo=(name,files={})=>{
 const claudeEdit=(session,file,cwd,id)=>{cl(session,'Edit',{file_path:file},{cwd,id});writeFileSync(file,'edited by '+session);cl(session,'Edit',{file_path:file},{cwd,id},'PostToolUse');};
 const coordCli=path.join(runtime,'coord.mjs');
 
+test('Words with the same meaning grant delegation; descriptions, releases and negations do not',()=>{
+ for(const p of ['lanjutkan pengembangan secara paralel dengan deploy subagent jadi kita bisa dev banyak sekaligus','audit kembali menggunakan agy neon high','review ini menggunakan codex','setelah selesai, cek lagi memakai sol','setelah itu audit menggunakan neon','saya mau kamu menggunakan worker untuk scan','kerahkan subagent','manfaatkan opus untuk review','libatkan codex untuk audit','cek semua risiko dengan bantuan neon high','cek diff ini lewat neon','perbaiki dengan sol','serahkan task ini ke codex','limpahkan ke worker','delegasi task 1 dan 2 ke codex','delegasiin ke agy','utilize a subagent to scan this','review the diff with opus'])assert.equal(hasExplicitDelegationPrompt(p),true,p);
+ for(const p of ['aplikasi ini menggunakan opus','kode ini menggunakan worker untuk scan','fitur audit di app menggunakan sonnet','deploy worker ke production','deploy ke cloudflare lalu test worker','jelaskan cara deploy subagent','cara pakai subagent','cek kompatibilitas hook baru dengan codex','cek tanpa menggunakan worker','audit tapi tidak menggunakan opus','tidak pakai sol','jangan kerahkan subagent','jangan libatkan codex untuk audit','apakah kamu menggunakan opus?','kemarin audit menggunakan neon','don\u2019t use opus'])assert.equal(hasExplicitDelegationPrompt(p),false,p);
+ for(const p of ['jangan kerahkan subagent','lanjut tapi tidak menggunakan worker','don\u2019t use opus'])assert.equal(revokesDelegationPrompt(p),true,p);
+ for(const p of ['aplikasi ini menggunakan worker','audit menggunakan neon'])assert.equal(revokesDelegationPrompt(p),false,p);
+});
 test('Stage 2: takeover agent scope and shell dirty targets are parsed',()=>{
  assert.equal(takeoverAgents('ambil alih'),null);
  assert.deepEqual(takeoverAgents('ambil alih punya codex'),['codex']);
