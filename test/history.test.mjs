@@ -3,14 +3,15 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 // The module reads these folders at load time, so they are set before the import.
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-collab-history-'));
 process.env.CLAUDE_CONFIG_DIR = path.join(dir, 'claude');
 process.env.CODEX_HOME = path.join(dir, 'codex');
 process.env.HOME = process.env.USERPROFILE = dir; // The Antigravity store has no variable of its own.
-const { textContent, messages, bounded, list, read, main } = await import('../skills/shared-conversation-history/scripts/history.mjs');
+const { textContent, messages, bounded, list, read, search, main } = await import('../skills/shared-conversation-history/scripts/history.mjs');
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 const line = (role, content, extra = {}) => ({ type: role, message: { role, content }, timestamp: '2026-01-01T00:00:00Z', ...extra });
@@ -50,6 +51,12 @@ test('read returns a Claude session in order and reports an unfinished last line
   await assert.rejects(read('claude', '33333333-3333-4333-8333-333333333333', 2), /not found/);
 });
 
+test('a message with a U+2028 line separator does not break its record', async () => {
+  const separatorId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', folder = path.join(dir, 'project-separator');
+  session(folder, separatorId, [line('user', 'one\u2028two'), line('assistant', 'three')]);
+  assert.deepEqual((await read('claude', separatorId, 5)).messages.map(m => m.text), ['one\u2028two', 'three']);
+});
+
 test('list finds only the sessions of the project; a missing store does not hide them', async () => {
   const result = await list(project, 20);
   assert.deepEqual(result.sessions.filter(s => s.provider === 'claude').map(s => s.id), [id]);
@@ -76,6 +83,18 @@ test('a SQLite store is read, or the error names the needed Node version', async
   assert.equal((await read('codex', otherId, 5)).messages[0].text, 'hi codex');
 });
 
+test('a Codex session that Codex compressed is read and searched', async t => {
+  const zlib = await import('node:zlib');
+  if (!zlib.zstdCompressSync || !await import('node:sqlite').catch(() => null)) return t.skip('no zstd or node:sqlite');
+  const rollout = path.join(process.env.CODEX_HOME, 'r.jsonl'), text = fs.readFileSync(rollout);
+  fs.writeFileSync(rollout + '.zst', zlib.zstdCompressSync(text)); fs.rmSync(rollout);
+  assert.equal((await read('codex', otherId, 5)).messages[0].text, 'hi codex');
+  assert.deepEqual((await search('hi codex', project, 5)).sessions.map(s => s.id), [otherId]);
+  fs.writeFileSync(rollout + '.zst', 'damaged');
+  await assert.rejects(read('codex', otherId, 5));
+  fs.writeFileSync(rollout, text); fs.rmSync(rollout + '.zst');
+});
+
 test('Antigravity rows and indexed text are read', async t => {
   const sqlite = await import('node:sqlite').catch(() => null);
   if (!sqlite) return t.skip('no node:sqlite');
@@ -87,6 +106,63 @@ test('Antigravity rows and indexed text are read', async t => {
   db.close();
   assert.equal((await list(project, 20)).sessions.find(s => s.provider === 'antigravity').title, 'ag title');
   assert.deepEqual((await read('antigravity', id, 5)).messages.map(m => m.text), ['question', 'answer']);
+});
+
+const agStep = (type, content, extra = {}) => ({ type, content, created_at: '2026-01-02T00:00:00Z', ...extra });
+function transcript(root, id, records) {
+  const logs = path.join(dir, '.gemini', root, 'brain', id, '.system_generated', 'logs');
+  fs.mkdirSync(logs, { recursive: true });
+  fs.writeFileSync(path.join(logs, 'transcript.jsonl'), records.map(r => JSON.stringify(r) + '\n').join(''));
+}
+
+test('an Antigravity transcript of the app or the CLI wins over the index and gives a missing title', async t => {
+  const sqlite = await import('node:sqlite').catch(() => null);
+  if (!sqlite) return t.skip('no node:sqlite');
+  const cliId = '44444444-4444-4444-8444-444444444444';
+  const db = new sqlite.DatabaseSync(path.join(dir, '.gemini', 'antigravity', 'conversation_summaries.db'));
+  db.prepare("INSERT INTO conversation_summaries VALUES (?,'',?,?,0,'')").run(cliId, JSON.stringify([pathToFileURL(project).href]), '2026-01-02T00:00:00Z');
+  db.close();
+  transcript('antigravity-cli', cliId, [
+    agStep('USER_INPUT', '<USER_REQUEST>\nfix the slider\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nlocal time\n</ADDITIONAL_METADATA>'),
+    agStep('GENERIC', 'tool output'), agStep('PLANNER_RESPONSE', undefined), agStep('PLANNER_RESPONSE', 'slider fixed'), agStep('SYSTEM_MESSAGE', 'internal')]);
+  const row = (await list(project, 20)).sessions.find(s => s.id === cliId);
+  assert.equal(row.title, 'fix the slider');
+  assert.match(row.source, /antigravity-cli/);
+  assert.deepEqual((await read('antigravity', cliId, 5)).messages.map(m => [m.role, m.text]), [['user', 'fix the slider'], ['assistant', 'slider fixed']]);
+});
+
+test('worktree sessions belong to their project; a similar folder name does not', async () => {
+  const ids = [5, 6, 7].map(n => `${String(n).repeat(8)}-1111-4111-8111-111111111111`);
+  const inside = path.join(project, '.claude', 'worktrees', 'task'), sibling = project + '-wt-task';
+  session(inside, ids[0], [line('user', 'in the worktree')]);
+  session(sibling, ids[1], [line('user', 'in the sibling')]);
+  session(project + '-two', ids[2], [line('user', 'different project')]);
+  const claude = async folder => (await list(folder, 20)).sessions.filter(s => s.provider === 'claude').map(s => s.id).sort();
+  for (const folder of [project, inside, sibling]) assert.deepEqual(await claude(folder), [id, ids[0], ids[1]].sort());
+});
+
+test('search needs every word in one message and stays in the project', async () => {
+  const wordId = '88888888-8888-4888-8888-888888888888';
+  session(project, wordId, [line('user', 'The Rename failed'), line('assistant', 'x'.repeat(500) + ' rename gives EPERM ' + 'y'.repeat(500))]);
+  session(other, '99999999-9999-4999-8999-999999999999', [line('user', 'rename EPERM elsewhere')]);
+  const { sessions } = await search('eperm rename', project, 10);
+  assert.deepEqual(sessions.map(s => [s.id, s.count]), [[wordId, 1]]);
+  assert.match(sessions[0].matches[0].text, /EPERM/);
+  assert.ok(sessions[0].matches[0].text.length <= 240);
+  assert.deepEqual((await main(['search', 'EPERM', 'rename', '--project', project])).sessions.map(s => s.id), [wordId]);
+  await assert.rejects(main(['search', 'EPERM']), /--project/);
+  await assert.rejects(search('  ', project, 10), /query/);
+});
+
+test('the MCP server offers the search and checks its arguments', () => {
+  const call = (id, args) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'search_conversations', arguments: args } });
+  const input = [{ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }, { jsonrpc: '2.0', method: 'notifications/initialized' },
+    { jsonrpc: '2.0', id: 2, method: 'tools/list' }, call(3, { project, query: 'eperm rename' }), call(4, { project })].map(r => JSON.stringify(r)).join('\n') + '\n';
+  const server = fileURLToPath(new URL('../skills/shared-conversation-history/scripts/mcp.mjs', import.meta.url));
+  const replies = Object.fromEntries(spawnSync(process.execPath, [server], { input, encoding: 'utf8', timeout: 20_000 }).stdout.trim().split('\n').map(l => JSON.parse(l)).map(r => [r.id, r.result]));
+  assert.deepEqual(replies[2].tools.map(tool => tool.name), ['list_conversations', 'search_conversations', 'read_conversation']);
+  assert.equal(JSON.parse(replies[3].content[0].text).sessions.length, 1);
+  assert.equal(replies[4].isError, true);
 });
 
 test('main rejects a limit outside 1..100', async () => {

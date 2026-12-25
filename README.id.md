@@ -52,7 +52,7 @@ Delegasi mati secara default. Delegasi aktif untuk satu turn kalau prompt Anda m
 
 ## Instalasi
 
-Butuh Node.js 20 atau lebih baru, Git, dan minimal satu dari Claude Code, Codex, atau Antigravity. Membaca history Codex atau Antigravity lewat skill `shared-conversation-history` butuh Node.js 22.13 atau lebih baru.
+Butuh Node.js 20 atau lebih baru, Git, dan minimal satu dari Claude Code, Codex, atau Antigravity. Membaca history Codex atau Antigravity lewat skill `shared-conversation-history` butuh Node.js 22.13 atau lebih baru, dan 22.15 atau lebih baru untuk session lama yang dikompres Codex.
 
 ```sh
 git clone https://github.com/exiaz/agent-collab.git
@@ -87,7 +87,7 @@ Setelah instalasi:
 | karpathy-guidelines | Perubahan kode yang sederhana dan fokus | [multica-ai/andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills), MIT | Bawaan (`--skills`) |
 | asd-ste100 | Bahasa Inggris teknis yang jelas untuk brief dan pesan error | [danyuchn/asd-ste100-skill](https://github.com/danyuchn/asd-ste100-skill), MIT | Bawaan |
 | awesome-design-md | Referensi desain untuk UI bergaya brand | [VoltAgent/awesome-design-md](https://github.com/VoltAgent/awesome-design-md), MIT | Bawaan |
-| shared-conversation-history | Membaca chat Claude, Codex, dan Antigravity sebelumnya saat melanjutkan kerja | repo ini | Bawaan |
+| shared-conversation-history | Mencari dan membaca chat Claude, Codex, dan Antigravity sebelumnya saat melanjutkan kerja | repo ini | Bawaan |
 | caveman | Jawaban singkat, intinya dulu | [JuliusBrussee/caveman](https://github.com/JuliusBrussee/caveman), Apache-2.0 | `npx skills add JuliusBrussee/caveman -g` |
 | ponytail | Perubahan terkecil yang lengkap; tidak over-engineering | [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail), MIT | `claude plugin marketplace add DietrichGebert/ponytail && claude plugin install ponytail@ponytail` |
 | codebase-memory | Eksplorasi struktur kode lewat graph, hemat token | [DeusData/codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp) | Lihat README-nya |

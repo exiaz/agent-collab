@@ -52,7 +52,7 @@ Delegation is off by default. It is on for one turn when your prompt asks for it
 
 ## Install
 
-Requirements: Node.js 20 or newer, Git, and at least one of Claude Code, Codex, or Antigravity. Reading Codex or Antigravity history with the `shared-conversation-history` skill needs Node.js 22.13 or newer.
+Requirements: Node.js 20 or newer, Git, and at least one of Claude Code, Codex, or Antigravity. Reading Codex or Antigravity history with the `shared-conversation-history` skill needs Node.js 22.13 or newer, and 22.15 or newer for the older sessions that Codex compresses.
 
 ```sh
 git clone https://github.com/exiaz/agent-collab.git
@@ -87,7 +87,7 @@ After the install:
 | karpathy-guidelines | Simple, focused code changes | [multica-ai/andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills), MIT | Bundled (`--skills`) |
 | asd-ste100 | Clear technical English for briefs and errors | [danyuchn/asd-ste100-skill](https://github.com/danyuchn/asd-ste100-skill), MIT | Bundled |
 | awesome-design-md | Design references for brand-inspired UI | [VoltAgent/awesome-design-md](https://github.com/VoltAgent/awesome-design-md), MIT | Bundled |
-| shared-conversation-history | Read earlier Claude, Codex, and Antigravity chats when you continue work | this repository | Bundled |
+| shared-conversation-history | Search and read earlier Claude, Codex, and Antigravity chats when you continue work | this repository | Bundled |
 | caveman | Short, answer-first replies | [JuliusBrussee/caveman](https://github.com/JuliusBrussee/caveman), Apache-2.0 | `npx skills add JuliusBrussee/caveman -g` |
 | ponytail | Smallest complete change; less over-engineering | [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail), MIT | `claude plugin marketplace add DietrichGebert/ponytail && claude plugin install ponytail@ponytail` |
 | codebase-memory | Code structure through a graph, fewer tokens | [DeusData/codebase-memory-mcp](https://github.com/DeusData/codebase-memory-mcp) | See its README |
