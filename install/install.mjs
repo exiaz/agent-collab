@@ -86,9 +86,10 @@ export function upsertBlocks(text, blocksText) {
     const body = block.replace(/\n/g, eol);
     // Markers count only on their own line (user text can quote them), and a match has no second start marker:
     // an orphan start marker must not pull user text into the replacement.
-    const re = new RegExp(`(?<=^[ \\t\\uFEFF]*)<!-- ${name}:start -->(?=[ \\t]*$)(?:(?!^[ \\t]*<!-- ${name}:start -->[ \\t]*$)[\\s\\S])*?^[ \\t]*<!-- ${name}:end -->(?=[ \\t]*$)`, 'm');
-    if (re.test(out)) out = out.replace(re, () => body);
-    else out = (out.trim() ? out.replace(/\s*$/, '') + eol + eol : '') + body + eol;
+    const re = new RegExp(`(?<=^[ \\t\\uFEFF]*)<!-- ${name}:start -->(?=[ \\t]*$)(?:(?!^[ \\t]*<!-- ${name}:start -->[ \\t]*$)[\\s\\S])*?^[ \\t]*<!-- ${name}:end -->(?=[ \\t]*$)`, 'gm');
+    let found = 0;
+    out = out.replace(re, () => found++ ? '' : body); // a second copy would keep old instructions
+    if (!found) out = (out.trim() ? out.replace(/\s*$/, '') + eol + eol : '') + body + eol;
   }
   return out;
 }
