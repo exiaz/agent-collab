@@ -85,6 +85,8 @@ The orchestrator role can move between agents in this order: Claude Opus, then C
 
 Write the note to `{{COLLAB_DIR}}/state/handoff/<project-folder-name>.md`. Replace an older note for the same project. Do not write the note into the repository.
 
+Write the note at a quota limit. Also write it when a long task changes its phase (for example from research to implementation) and the work continues in a new session: a new session with a note costs less than a long context. `SessionStart` names a note of the last 14 days. Delete the note when its work is finished.
+
 The note contains these items:
 
 1. Date, the agent that stops, the reason, and the next orchestrator.

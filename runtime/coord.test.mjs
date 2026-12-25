@@ -165,6 +165,26 @@ test('An abandoned lock never blocks for good, and a lock in use is not taken',(
  assert.ok(readdirSync(dir).some(f=>f.startsWith('state.json.corrupt-')));
 });
 
+test('A state file that another program reads for a moment is still replaced, and no temporary file stays behind',async()=>{
+ const {replaceFile}=await import(pathToFileURL(path.join(runtime,'paths.mjs')));
+ const dir=path.join(base,'replace'),tmp=path.join(dir,'x.tmp'),file=path.join(dir,'state.json');mkdirSync(dir);
+ const refuse=(times,code)=>{let n=0;return (from,to)=>{if(n++<times)throw Object.assign(new Error(code),{code});writeFileSync(to,readFileSync(from));rmSync(from);};};
+ writeFileSync(tmp,'new');replaceFile(tmp,file,refuse(3,'EPERM'));assert.equal(readFileSync(file,'utf8'),'new');assert.equal(existsSync(tmp),false);
+ for(const [times,code] of [[99,'EBUSY'],[1,'ENOSPC']]){writeFileSync(tmp,'lost');assert.throws(()=>replaceFile(tmp,file,refuse(times,code)),{code});assert.equal(existsSync(tmp),false);assert.equal(readFileSync(file,'utf8'),'new');}
+ // A killed hook leaves its file; the next session start removes it, but not the file of a hook that runs now.
+ const state=path.join(base,'state/coord'),old=path.join(state,'old.tmp'),live=path.join(state,'live.tmp'),at=new Date(Date.now()-2*3600*1000);
+ writeFileSync(old,'');utimesSync(old,at,at);writeFileSync(live,'');
+ invoke('claude','sweep','SessionStart',undefined,{},a);assert.equal(existsSync(old),false);assert.equal(existsSync(live),true);rmSync(live);
+});
+
+test('SessionStart names a recent handoff note of the project, not an old one',()=>{
+ const folder=path.join(base,'state/handoff'),note=path.join(folder,path.basename(a)+'.md');mkdirSync(folder,{recursive:true});writeFileSync(note,'# note');
+ const text=()=>invoke('claude','note-reader','SessionStart',undefined,{},a).hookSpecificOutput.additionalContext;
+ assert.match(text(),/Handoff note of \d{4}-\d{2}-\d{2}: \S.*state\/handoff\/project-a\.md/);
+ const at=new Date(Date.now()-15*24*3600*1000);utimesSync(note,at,at);assert.doesNotMatch(text(),/Handoff note/);
+ rmSync(note);assert.doesNotMatch(text(),/Handoff note/);
+});
+
 test('Safe restore preserves backups, refuses later edits and respects active reservations',()=>{
  const task='codex-'+randomUUID(),dir=path.join(base,'state/reports',task);mkdirSync(dir,{recursive:true});
  const target=canonical(path.join(a,'restore-existing.txt')),fresh=canonical(path.join(a,'restore-new.txt'));

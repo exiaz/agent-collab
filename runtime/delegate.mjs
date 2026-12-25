@@ -1,13 +1,13 @@
 import {spawn, spawnSync} from 'node:child_process';
 import os from 'node:os';
 import {createInterface} from 'node:readline';
-import {existsSync, realpathSync, mkdirSync, readFileSync, writeFileSync, renameSync, copyFileSync, lstatSync, readdirSync, statSync, mkdtempSync, rmSync} from 'node:fs';
+import {existsSync, realpathSync, mkdirSync, readFileSync, writeFileSync, copyFileSync, lstatSync, readdirSync, statSync, mkdtempSync, rmSync} from 'node:fs';
 import {createHash, randomUUID} from 'node:crypto';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createCoord, sessionTaskId, CoordError, canonical, within, clearAbandonedLock, lockTaken} from './coord.mjs';
 import {workspace, localGuard, localClaims} from './workspace.mjs';
-import {isAgentConfig, LOCAL_APP_DATA, APP_DATA, exe} from './paths.mjs';
+import {isAgentConfig, LOCAL_APP_DATA, APP_DATA, exe, replaceFile} from './paths.mjs';
 
 const output = o => process.stdout.write(JSON.stringify(o, null, 2) + '\n');
 const fail = (code, message) => { output({status: 'error', code, message}); process.exit(1); };
@@ -246,7 +246,7 @@ try {
         const tmp = proofFile + '.' + process.pid + '.tmp';
         try {
           writeFileSync(tmp, JSON.stringify({fingerprint, status: 'passed', task, verifiedAt: new Date().toISOString()}, null, 2) + '\n', {flag: 'wx'});
-          renameSync(tmp, proofFile);
+          replaceFile(tmp, proofFile);
         } catch (err) { rmSync(tmp, {force: true}); throw err; }
       } else if (exitCode === 0) { exitCode = 1; stderr = 'The isolated Antigravity probe did not verify every required check.'; }
     }

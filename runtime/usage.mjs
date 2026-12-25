@@ -1,10 +1,10 @@
 // Cached plan usage for Claude, Codex, and Antigravity, and the quota note that hooks inject (AGENT_WORKFLOW "Quota routing").
-import {existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {execFileSync, spawn} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {LOCAL_APP_DATA} from './paths.mjs';
+import {LOCAL_APP_DATA, replaceFile} from './paths.mjs';
 
 const STATE_DIR = fileURLToPath(new URL('../state/', import.meta.url));
 export const CACHE_FILE = path.join(STATE_DIR, 'usage.json');
@@ -28,7 +28,7 @@ function writeCache(cache, file = CACHE_FILE) {
   mkdirSync(path.dirname(file), {recursive: true});
   const tmp = file + '.' + randomUUID() + '.tmp';
   writeFileSync(tmp, JSON.stringify(cache));
-  renameSync(tmp, file);
+  replaceFile(tmp, file);
 }
 
 // Every read-modify-write of the cache runs under one short lock, so a refresh cannot overwrite a newer hook result.
@@ -94,7 +94,7 @@ export function recordClaudeUsage(response, {file = CACHE_FILE, now = Date.now()
       if (w) rateLimits[key] = {used_percentage: w.usedPercent, ...(w.resetsAt ? {resets_at: Math.floor(w.resetsAt / 1000)} : {})};
     }
     if (Object.keys(rateLimits).length) {
-      try { const tmp = target + '.' + randomUUID() + '.tmp'; writeFileSync(tmp, JSON.stringify({checkedAt: now, rateLimits}) + '\n'); renameSync(tmp, target); } catch {}
+      try { const tmp = target + '.' + randomUUID() + '.tmp'; writeFileSync(tmp, JSON.stringify({checkedAt: now, rateLimits}) + '\n'); replaceFile(tmp, target); } catch {}
     }
   }
   return true;

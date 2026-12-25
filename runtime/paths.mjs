@@ -1,6 +1,6 @@
 import os from 'node:os';
 import path from 'node:path';
-import {existsSync,realpathSync} from 'node:fs';
+import {existsSync,realpathSync,renameSync,rmSync} from 'node:fs';
 // Windows looks for a program without a path (git, taskkill) in the current folder first, so a git.exe in a project would run in every hook.
 // Node 20 ignores NoDefaultCurrentDirectoryInExePath, so find the full path in PATH here. A program that is not found gets a path that does not exist.
 export const exe=name=>{
@@ -21,6 +21,17 @@ export function canonical(value){
   }
   const normalized=current.replace(/\\/g,'/').replace(/\/$/,'');
   return process.platform==='win32'?normalized.toLowerCase():normalized;
+}
+// Windows refuses to replace a file while another program reads it (EPERM, EACCES, or EBUSY). A reader is done in
+// milliseconds, so try again for about half a second. The temporary file never stays behind.
+export function replaceFile(tmp,file,rename=renameSync){
+  for(let n=1;;n++){
+    try{return rename(tmp,file);}
+    catch(e){
+      if(n>10||!['EPERM','EACCES','EBUSY'].includes(e.code)){rmSync(tmp,{force:true});throw e;}
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,n*10);
+    }
+  }
 }
 export const within=(file,dir)=>file===dir||file.startsWith(dir+'/');
 // Agents keep linked worktrees inside config folders: <checkout>/.claude/worktrees/<name> (Claude Code) and

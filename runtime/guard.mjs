@@ -1,4 +1,4 @@
-import {appendFileSync, existsSync, readFileSync} from 'node:fs';
+import {appendFileSync, existsSync, readFileSync, statSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
@@ -246,6 +246,7 @@ try {
   coord.audit('hook', {agent, session, hook: event, tool, toolId, task: id, project: root});
 
   if (event === 'SessionStart') {
+    coord.sweepTemporary();
     if (!ag && agent === 'claude' && process.env.CLAUDE_ENV_FILE) {
       appendFileSync(process.env.CLAUDE_ENV_FILE, `\nexport AGENT_COLLAB_NATIVE_SESSION_ID='${session}'\nexport AGENT_COLLAB_NATIVE_AGENT='claude'\nunset CODEX_THREAD_ID CODEX_SESSION_ID\n`);
     }
@@ -265,7 +266,9 @@ try {
       if (sum.recentEdits.length) parts.push(`Recent edits: ${sum.recentEdits.map(e => `${e.rel} (${e.agent} ${fmtTime(e.at)})`).join(', ')}.`);
       if (sum.dirtyByOthers?.length) parts.push(`Uncommitted dirty files by other sessions: ${sum.dirtyByOthers.map(g => `${g.agent} (${g.count}: ${g.files.slice(0, 4).join(', ')}${g.count > 4 ? ', ...' : ''})`).join('; ')}. Do not mix unrelated edits; wait for commit, use a separate git worktree, or ask the user to authorize takeover.`);
       if (sum.elsewhere.length) parts.push(`Work in other worktrees of this repository: ${sum.elsewhere.slice(0, 6).map(e => `${e.worktree}: ${e.agent} (${e.files.length ? `${e.files.length}: ${e.files.slice(0, 4).join(', ')}${e.files.length > 4 ? ', ...' : ''}` : 'active'})`).join('; ')}${sum.elsewhere.length > 6 ? '; ...' : ''}. Before you edit the same files, read "Parallel work" in ${COLLAB_DIR}/AGENT_WORKFLOW.md.`);
-      if (sum.handedToMe?.length) parts.push(`Files handed off to ${agent}: ${sum.handedToMe.slice(0, 6).map(h => `${h.file} (from ${h.from})`).join(', ')}${sum.handedToMe.length > 6 ? ', ...' : ''}. Read ${COLLAB_DIR}/state/handoff/${path.basename(root)}.md before you continue.`);
+      const handoff = `${COLLAB_DIR}/state/handoff/${path.basename(root)}.md`, written = statSync(handoff, {throwIfNoEntry: false})?.mtimeMs;
+      if (sum.handedToMe?.length) parts.push(`Files handed off to ${agent}: ${sum.handedToMe.slice(0, 6).map(h => `${h.file} (from ${h.from})`).join(', ')}${sum.handedToMe.length > 6 ? ', ...' : ''}. Read ${handoff} before you continue.`);
+      else if (Date.now() - written < 14 * 24 * 3600 * 1000) parts.push(`Handoff note of ${new Date(written).toISOString().slice(0, 10)}: ${handoff}. Read it only if you continue that work, and check it against the current files.`);
       if (parts.length) provNote = ' ' + parts.join(' ');
     }
     const quota = quotaFor(true);

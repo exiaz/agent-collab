@@ -1,9 +1,9 @@
 // Global task-scoped coordinator with atomic mkdir mutex, lease/PID reaping, and recent-edit provenance.
-import {appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync} from 'node:fs';
+import {appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {createHash, randomUUID} from 'node:crypto';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {canonical, within, isCheckout} from './paths.mjs';
+import {canonical, within, isCheckout, replaceFile} from './paths.mjs';
 import {hasProjectStandingDelegation} from './policy.mjs';
 import {workspace, gitDirtyFiles} from './workspace.mjs';
 
@@ -168,7 +168,7 @@ export function createCoord(cwd, statePath = null) {
       writeFileSync(tmp, JSON.stringify(state));
       // A computer that slept in this transaction can have lost the lock to another process; do not overwrite its result.
       if (!ownsLock()) { rmSync(tmp, {force: true}); throw new CoordError('MUTEX_BUSY', 'Coordination state is in use; try again.'); }
-      renameSync(tmp, stateFile);
+      replaceFile(tmp, stateFile);
       return result;
     } finally { if (ownsLock()) removeLock(mutex); }
   }
@@ -263,6 +263,12 @@ export function createCoord(cwd, statePath = null) {
         const s = state.sessions[sessionTaskId(agent, session)];
         if (s) { s.delegationAuthorized = false; s.takeoverAuthorized = false; s.delegationRoute = null; }
       });
+    },
+    // A hook that is killed between the write and the rename leaves its temporary file. No transaction runs for an hour.
+    sweepTemporary() {
+      for (const name of readdirSync(dir).filter(f => f.endsWith('.tmp'))) {
+        try { const file = path.join(dir, name); if (Date.now() - statSync(file).mtimeMs > 3600 * 1000) rmSync(file, {force: true}); } catch {}
+      }
     },
     endSession(agent, session) { return tx(state => { delete state.sessions[sessionTaskId(agent, session)]; }); },
     // Antigravity subagents run in their own conversation and the hook payload has no parent field.
