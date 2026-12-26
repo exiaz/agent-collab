@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {canonical, exe} from '../runtime/paths.mjs';
+import {canonical, exe, replaceFile} from '../runtime/paths.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const AGENTS = ['claude', 'codex', 'antigravity'];
@@ -197,8 +197,9 @@ export function run(argv, log = console.log) {
       const {mode} = fs.statSync(target);
       fs.writeFileSync(tmp, content, {mode}); // An error here (for example a full disk) leaves the old file complete.
       fs.chmodSync(tmp, mode);
-      try { fs.renameSync(tmp, target); }
-      catch { fs.writeFileSync(target, content); } // for example a file that another program holds open
+      // replaceFile retries and then removes tmp. So the direct write (a file that a program holds open) has the disk space that tmp used.
+      try { replaceFile(tmp, target); }
+      catch { fs.writeFileSync(target, content); }
     } finally { fs.rmSync(tmp, {force: true}); }
   };
   const step = (name, fn) => { try { fn(); } catch (e) { errors.push(`${name}: ${e.message}`); } };

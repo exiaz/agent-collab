@@ -83,6 +83,21 @@ test('a SQLite store is read, or the error names the needed Node version', async
   assert.equal((await read('codex', otherId, 5)).messages[0].text, 'hi codex');
 });
 
+test('search and read refuse a Codex index row that names a file outside the store', async t => {
+  const sqlite = await import('node:sqlite').catch(() => null);
+  if (!sqlite) return t.skip('no node:sqlite');
+  const outside = path.join(dir, 'outside.jsonl'), rowId = '33333333-3333-4333-8333-333333333333';
+  fs.writeFileSync(outside, JSON.stringify({ type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'private needle' }] } }) + '\n');
+  const db = new sqlite.DatabaseSync(path.join(process.env.CODEX_HOME, 'state_5.sqlite'));
+  try {
+    db.prepare('INSERT INTO threads VALUES (?,?,?,?,?,?,0,NULL)').run(rowId, '', 'outside', project, 2, outside);
+    const result = await search('private needle', project, 5);
+    assert.deepEqual(result.sessions, []);
+    assert.match(result.unavailable.find(u => u.id === rowId).error, /not found in this provider/);
+    await assert.rejects(read('codex', rowId, 5), /not found in this provider/);
+  } finally { db.prepare('DELETE FROM threads WHERE id=?').run(rowId); db.close(); }
+});
+
 test('a Codex session that Codex compressed is read and searched', async t => {
   const zlib = await import('node:zlib');
   if (!zlib.zstdCompressSync || !await import('node:sqlite').catch(() => null)) return t.skip('no zstd or node:sqlite');

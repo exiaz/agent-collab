@@ -154,6 +154,11 @@ function inside(file, root) {
   return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative);
 }
 
+// A store index can name any file. Read only files of the provider's own store.
+function assertStored(provider, file) {
+  if (!inside(file, provider === 'antigravity' ? path.dirname(roots.antigravity) : roots[provider])) throw new Error('Session not found in this provider history store.');
+}
+
 export async function list(project, limit) {
   const sessions = [], unavailable = [];
   for (const [provider, read] of Object.entries({ codex: codexRows, claude: () => claudeRows(project, limit, error => unavailable.push(error)), antigravity: agRows })) {
@@ -185,6 +190,7 @@ export async function search(query, project, limit) {
       count++; matches = [...matches, { role, timestamp, text: text.slice(start, start + 240) }].slice(-3);
     };
     try {
+      assertStored(provider, source);
       if (!source.endsWith('.db')) await records(source, record => messages(provider, [record]).forEach(visit));
       else (await read(provider, id, 100)).messages.forEach(visit);
     } catch (error) { unavailable.push({ provider, id, error: error.message }); }
@@ -208,7 +214,8 @@ export async function read(provider, id, limit) {
     ? await database(path.join(roots.codex, 'state_5.sqlite'), db => db.prepare('SELECT rollout_path source FROM threads WHERE id=?').get(id))
     : claudeFiles().find(file => file.id === id);
   if (row && provider === 'codex') row.source = stored(row.source);
-  if (!row || !inside(row.source, transcript ? path.dirname(roots.antigravity) : roots[provider])) throw new Error('Session not found in this provider history store.');
+  if (!row) throw new Error('Session not found in this provider history store.');
+  assertStored(provider, row.source);
   let recent = [];
   const data = await records(row.source, record => { recent = bounded([...recent, ...messages(provider, [record])], limit); });
   return { provider, id, readOnly: true, source: row.source, incompleteTail: data.incompleteTail, messages: recent };

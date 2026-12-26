@@ -2,7 +2,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {existsSync,realpathSync,renameSync,rmSync} from 'node:fs';
 // Windows looks for a program without a path (git, taskkill) in the current folder first, so a git.exe in a project would run in every hook.
-// Node 20 ignores NoDefaultCurrentDirectoryInExePath, so find the full path in PATH here. A program that is not found gets a path that does not exist.
+// Node 20 ignores NoDefaultCurrentDirectoryInExePath, so find the full path in PATH here. A program that is not in PATH gets a path in the folder of node.exe, never in the project folder.
 export const exe=name=>{
   if(process.platform!=='win32')return name;
   const dir=(process.env.PATH??'').split(';').map(d=>d.replace(/"/g,'')).find(d=>path.isAbsolute(d)&&existsSync(path.join(d,name+'.exe')));

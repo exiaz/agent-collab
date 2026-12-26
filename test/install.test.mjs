@@ -163,6 +163,17 @@ test('review fixes: shared hook groups, renamed install folder, unsafe path, lin
   assert.equal(read(dir), '{"theme":"light"}');
 });
 
+test('a config file that a program holds open is updated, and no temporary file stays', () => {
+  const home = tmpHome(), dir = path.join(home, '.claude'), file = path.join(dir, 'settings.json');
+  fs.mkdirSync(dir); fs.writeFileSync(file, '{"theme":"light"}');
+  const open = fs.openSync(file, 'r');
+  try { assert.equal(run(['--home', home, '--apply'], quiet), 0); } finally { fs.closeSync(open); }
+  const s = JSON.parse(read(file));
+  assert.equal(s.theme, 'light');
+  assert.ok(guardGroups(s.hooks).length);
+  assert.deepEqual(fs.readdirSync(dir).filter(f => f.endsWith('.tmp')), []);
+});
+
 test('--keep-docs keeps local workflow and protocol files', () => {
   const home = tmpHome();
   const collab = path.join(home, '.agent-collab'); fs.mkdirSync(collab);
