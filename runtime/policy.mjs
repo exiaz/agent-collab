@@ -301,6 +301,13 @@ const NEGATED_DELEGATION_RE = /\b(?:jangan(?:\s+dulu)?|tidak\s+usah|tidak\s+perl
 const USE_SYNONYM_RE = /\b(?:gunakanlah|gunain|pakailah|pakek|manfaatkan|manfaatin|kerahkan|kerahin|terjunkan|libatkan|libatin|utili[sz]e|leverage|employ|engage|enlist)\b/gi;
 // "deploy" also means a release: only a subagent or swarm makes it a use verb ("deploy worker ke production" stays a release).
 const DEPLOY_AGENT_RE = /\bdeploy\s+(?=(?:[a-z0-9_-]+\s+){0,2}(?:sub-?agents?|swarm)\b)/gi;
+// "agent paralel" means subagents, but only directly after a verb that uses them ("buat fitur agent paralel" is about the product),
+// and not in a report ("deploy agent paralel masih gagal") or a release ("deploy agent paralel ke production").
+const PARALLEL_AGENT_RE = new RegExp('\\b(?=paral|agen)(?<=\\b(?:deploy|gunakan|pakai|pake|use|using|jalankan|aktifkan|panggil|spawn|launch|run|dengan|lewat|via|with)\\s+(?:(?:\\d{1,3}|beberapa|banyak|multiple|several|some)\\s+)?)'
+  + '(?:paral+el\\s+(?:agents?|agen)|(?:agents?|agen)\\s+(?:(?:secara|in)\\s+)?paral+el)\\b'
+  + '(?!\\s+(?:(?:masih|selalu|tetap|juga|still|always|is|are)\\s+){0,2}(?:gagal|error|diblokir|ditolak|fail(?:s|ed)?|blocked|denied)\\b|\\s+(?:ke|to|di|on)\\s+(?:prod\\w*|staging|server|cloud)\\b)', 'gi');
+// "saya tidak bisa pakai subagent" reports a problem. After "kalau" it is a condition: "kalau tidak bisa pakai codex gunakan sonnet".
+const CANNOT_USE_RE = /\b(?=[tgnecu])(?<!\b(?:jika|kalau|kalo|bila|if|when)\s+(?:\w+\s+){0,2})\b(?:(?:tidak|tak|gak|ga|nggak|ngga|enggak)\s+(?:bisa|dapat)|can't|cannot|unable\s+to|gagal)\s+(?:gunakan|pakai|pake|use|jalankan|panggil|spawn|launch|run|delegasikan|delegate)\b/i;
 // These forms also describe ("aplikasi ini menggunakan opus"): they count only in a clause that starts as a request.
 const DESCRIPTIVE_USE_RE = /\b(?:menggunakan|memakai|makai|memanfaatkan|mengerahkan|melibatkan|dengan\s+bantuan|with\s+(?:the\s+)?help\s+(?:of|from))\b/gi;
 const TASK_VERBS = 'cek|periksa|review|audit|scan|tes|test|uji|verifikasi|perbaiki|fix|kerjakan|selesaikan|lanjutkan|lanjut|teruskan|buat|bikin|tulis|edit|ubah|tambahkan|implementasi\\w*|riset|research|cari|analisis|analisa|investigasi|debug|refactor|rapikan|optimalkan|bangun|kembangkan|check|verify|implement|write|build|continue|analy[sz]e|investigate';
@@ -322,7 +329,7 @@ const SUBORDINATE_RE = new RegExp('(?:\\b(?:apakah|whether)\\b'
 const WORK_DONE_RE = /\b(?:jika|kalau|kalo|bila|apabila|if|once|when)\s+(?:[\w.-]+\s+){0,2}(?:sudah|already)\s+(?:lolos|lulus|selesai|beres|oke?|aman|hijau|bersih|pass(?:ed)?|done|green|finished|fixed)\b/gi;
 const NOT_SIMPLE_RE = /\b(?:yang|yg|that|which|apakah|whether|hanya|cuma|only)\b/i;
 const normalizeVerbs = text => {
-  const out = text.replace(/\u2019/g, "'").replace(MODEL_VERSION_RE, '').replace(USE_SYNONYM_RE, 'gunakan').replace(DEPLOY_AGENT_RE, 'gunakan ').replace(/\bjalanin\b/gi, 'jalankan').replace(/\bdelegasiin\b/gi, 'delegasikan');
+  const out = text.replace(/\u2019/g, "'").replace(MODEL_VERSION_RE, '').replace(USE_SYNONYM_RE, 'gunakan').replace(PARALLEL_AGENT_RE, 'subagent').replace(DEPLOY_AGENT_RE, 'gunakan ').replace(/\bjalanin\b/gi, 'jalankan').replace(/\bdelegasiin\b/gi, 'delegasikan');
   return REQUEST_START_RE.test(out) ? out.replace(DESCRIPTIVE_USE_RE, 'gunakan') : out;
 };
 const EXPLICIT_DELEGATION_PATTERNS = [
@@ -335,6 +342,8 @@ const EXPLICIT_DELEGATION_PATTERNS = [
   /\b(?:minta|suruh|panggil|spawn|buka|buat|jalankan|aktifkan|gunakan|pakai)\s+(?:[a-z0-9_-]+\s+){0,2}(?:worker|sub-?agent|swarm|teamwork)\b/i,
   /\b(?:minta|suruh|panggil|spawn)\s+(?:[a-z0-9_-]+\s+){0,2}(?:codex|claude|antigravity|agy|haiku|sonnet|opus|terra|sol|astra)\b/i,
   /\b(?:kerjakan|review|audit|cek|scan|implementasi\w*|edit|buat|fix|tolong)\s+(?:[a-z0-9_-]+\s+){0,2}(?:via|lewat|pakai|dengan)\s+(?:codex|claude|antigravity|agy|worker|sub-?agent|swarm)\b/i,
+  // No product names here: "lanjutkan integrasi dengan codex" is about the product.
+  /\b(?:lanjut|lanjutkan|teruskan|selesaikan|kembangkan|continue|proceed)\s+(?:[a-z0-9_-]+\s+){0,2}(?:via|lewat|melalui|pakai|dengan|with)\s+(?:[a-z0-9_-]+\s+){0,2}(?:sub-?agents?|swarm)\b/i,
   // Only model names here: "cek kompatibilitas hook baru dengan codex" is about the product.
   new RegExp('\\b(?:' + TASK_VERBS + ')\\s+(?:[a-z0-9_-]+\\s+){0,4}(?:via|lewat|melalui|dengan|oleh|with|by)\\s+(?:[a-z0-9_-]+\\s+){0,2}(?:haiku|sonnet|opus|terra|sol|astra|neon|hydrogen)\\b', 'i'),
   /\b(?:use|launch|spawn|invoke|assign(?:\s+to)?|send(?:\s+to)?|hand\s*-?off(?:\s+to)?|route(?:\s+to)?)\s+(?:a\s+|an\s+|the\s+|this\s+|that\s+)?(?:[a-z0-9_-]+\s+){0,2}(?:worker|sub-?agent|swarm)\b/i,
@@ -373,7 +382,7 @@ export function hasExplicitDelegationPrompt(text) {
     const whole = raw.trim().replace(CLAUSE_FILLER_RE, '').trim();
     if (!whole || QUESTION_START_RE.test(whole) || CHOICE_END_RE.test(whole)) continue;
     const verbs = normalizeVerbs(whole);
-    if (new RegExp(NEGATED_DELEGATION_RE.source, 'i').test(verbs.replace(PLURAL_AGENT_RE, '$1'))) continue;
+    if (new RegExp(NEGATED_DELEGATION_RE.source, 'i').test(verbs.replace(PLURAL_AGENT_RE, '$1')) || CANNOT_USE_RE.test(verbs)) continue;
     const order = (REQUEST_START_RE.test(verbs) || ORDER_START_RE.test(verbs)) && !NOT_SIMPLE_RE.test(whole);
     const request = order ? whole.replace(WORK_DONE_RE, ' ') : whole; // without "jika tes sudah lulus", also because "tes" is no role there
     if (PAST_RE.test(request)) continue; // a past-tense mention is not a request

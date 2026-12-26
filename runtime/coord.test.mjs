@@ -932,7 +932,7 @@ test('Delegation wording: plurals, versions, embedded questions, conditions and 
  for(const p of ['Cek apakah aplikasi menggunakan Codex','cek apakah kita pakai codex','check if we use codex','check whether the app uses opus','cari file yang menggunakan opus','cek kode yang ditulis dengan astra','perbaiki modul yang memakai opus','Jangan gunakan subagents','do not use subagents','jangan pakai workers','Gunakan subagent, boleh?','Gunakan subagent. Boleh?','Gunakan subagent; bisa?','Use a subagent, is that ok?','cek aplikasi menggunakan codex atau tidak','buat cloudflare workers','edit AGENTS.md','jangan gunakan 6.3 astra','cek dengan astra jika sudah lolos tanpa codex','kalau sudah pakai opus kenapa lambat','cek log kalau sudah pakai opus','kemarin cek dengan 6.3 astra','cek kenapa app menggunakan opus','Cek apakah pengguna sudah login lalu bisa pakai Codex','cek apakah pengguna sudah login lalu pakai codex','Gunakan subagent hanya jika saya sudah memberi izin tertulis','gunakan codex jika saya sudah setuju','use codex only if tests already passed','Buat 3 workers untuk memproses antrean Redis','gunakan cloudflare workers untuk build','Bolehkah saya pakai Codex untuk review jika tes sudah lulus','Gunakan subagent hanya  jika tes sudah lulus','Cek kompatibilitas plugin dengan 6.3 Astra','app ini pakai opus jika tes sudah lulus','cek  apakah app menggunakan codex','Use of Opus is prohibited in tools that use the default model.','Cek log aplikasi yang otomatis menggunakan Opus jika tes sudah lulus','Gunakan subagent jika tes sudah lulus dan hanya jika saya sudah memberi izin tertulis','gunakan subagent jika tes sudah lulus dan saya sudah setuju','gunakan opus di sesi ini jika tes sudah lulus','Cloudflare Workers menggunakan Opus untuk analisis.','web worker memakai opus untuk analisis'])assert.equal(hasExplicitDelegationPrompt(p),false,p);
  for(const p of ['Jangan gunakan subagents','do not use subagents','jangan pakai workers','jangan gunakan 6.3 astra',"don't use gpt-6.3-astra"])assert.equal(revokesDelegationPrompt(p),true,p);
  // Every rule stays fast on a long prompt.
- for(const part of ['1.','1-','\n','. ','jika a ','jika sudah ','yang ','apakah ','cek ','gunakan ','ya ?',' ','- ']){const long=part.repeat(40000)+'x',start=Date.now();hasExplicitDelegationPrompt(long);revokesDelegationPrompt(long);assert.ok(Date.now()-start<1500,JSON.stringify(part)+' '+(Date.now()-start)+' ms');}
+ for(const part of ['agent ','deploy ','deploy agent paralel ','tidak bisa ','kalau tidak ','1.','1-','\n','. ','jika a ','jika sudah ','yang ','apakah ','cek ','gunakan ','ya ?',' ','- ']){const long=part.repeat(40000)+'x',start=Date.now();hasExplicitDelegationPrompt(long);revokesDelegationPrompt(long);assert.ok(Date.now()-start<1500,JSON.stringify(part)+' '+(Date.now()-start)+' ms');}
  for(const p of ['jangan ubah AGENTS.md','jangan edit agents/worker.md'])assert.equal(revokesDelegationPrompt(p),false,p);
 });
 test('Stage 2: takeover agent scope and shell dirty targets are parsed',()=>{
@@ -1313,4 +1313,19 @@ test('Parallel: SessionStart lists the work of other sessions in the other workt
   execFileSync('git',['checkout','--','.'],{cwd:r,windowsHide:true,stdio:'ignore'});
   assert.doesNotMatch(note('ps-b',w),/Work in other worktrees/);
  }finally{end('claude','ps-a');end('codex','ps-b');}
+});
+
+test('A request for parallel agents is a delegation request; a report, a release or a product feature is not',()=>{
+ for(const p of ['Lanjutkan pengembangan dengan deploy agent paralel','deploy parallel agents','deploy agents in parallel','deploy beberapa agent secara paralel','jalankan agent paralel','gunakan 3 agent paralel untuk audit','lanjutkan dengan agent paralel','Lanjutkan pengembangan dengan subagent','deploy sub-agent paralel','Deploy agent paralel untuk fix error di updater','kalau tidak bisa pakai codex gunakan sonnet'])assert.equal(hasExplicitDelegationPrompt(p),true,p);
+ for(const p of ['Saya tidak deploy agent parallel','saya tidak bisa deploy agent paralel untuk audit','saya tidak bisa delegasikan ke codex','deploy agent paralel masih gagal','kenapa deploy agent paralel gagal','apakah perlu deploy agent paralel?','perbaiki guard yang memblokir agent paralel','buat fitur agent paralel di aplikasi','deploy agent ke production','deploy parallel agents to production','deploy worker ke production','lanjutkan integrasi dengan codex'])assert.equal(hasExplicitDelegationPrompt(p),false,p);
+ for(const p of ['jangan deploy agent paralel','tanpa agent paralel',"don't deploy parallel agents"])assert.equal(revokesDelegationPrompt(p),true,p);
+ for(const agent of ['claude','codex','antigravity']){
+  const s='parallel-'+agent,prompt='Lanjutkan pengembangan dengan deploy agent paralel';
+  const call=text=>{const p=agent==='antigravity'?{conversationId:s,workspacePaths:[a],stepIdx:++seq,lastUserInput:text,toolCall:{name:'invoke_subagent',args:{Subagents:[{Prompt:'x'}]}}}:{session_id:s,hook_event_name:'PreToolUse',cwd:a,tool_name:agent==='codex'?'spawn_agent':'Agent',tool_input:{prompt:'x'},tool_use_id:'t'+ ++seq};
+   if(agent!=='antigravity')hook({session_id:s,hook_event_name:'UserPromptSubmit',cwd:a,prompt:text},agent);return hook(p,agent,'PreToolUse');};
+  const hook=(p,ag,event)=>{const x=spawnSync(process.execPath,[path.join(runtime,'guard.mjs'),ag,...(ag==='antigravity'?[event]:[])],{cwd:a,input:JSON.stringify(p),encoding:'utf8',env:{...process.env,AGENT_COLLAB_DELEGATED:''},windowsHide:true});assert.equal(x.status,0,x.stderr);return x.stdout?JSON.parse(x.stdout):{};};
+  assert.equal(denied(call('Lanjutkan pengembangan')),true,agent+' without a request');
+  assert.equal(denied(call(prompt)),false,agent+' with the request');
+  end(agent,s);
+ }
 });
