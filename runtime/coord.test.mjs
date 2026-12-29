@@ -968,6 +968,12 @@ test('Delegation wording: plurals, versions, embedded questions, conditions and 
  for(const part of ['agent ','deploy ','deploy agent paralel ','tidak bisa ','kalau tidak ','1.','1-','\n','. ','jika a ','jika sudah ','yang ','apakah ','cek ','gunakan ','ya ?',' ','- ']){const long=part.repeat(40000)+'x',start=Date.now();hasExplicitDelegationPrompt(long);revokesDelegationPrompt(long);assert.ok(Date.now()-start<1500,JSON.stringify(part)+' '+(Date.now()-start)+' ms');}
  for(const p of ['jangan ubah AGENTS.md','jangan edit agents/worker.md'])assert.equal(revokesDelegationPrompt(p),false,p);
 });
+test('A past word in the reason of an order does not refuse the delegation',()=>{
+ for(const p of ['Lanjutkan P1b, perbaiki RTP timestamp. Gunakan agy neon xhigh sebagai main morker karena kouta 5h saya sudah di 30%','gunakan neon karena tadi codex gagal','audit pakai sol karena kuota opus sudah habis','use codex as reviewer because my quota is already at 90%','delegasikan ke codex soalnya kuota saya sudah limit'])assert.equal(hasExplicitDelegationPrompt(p),true,p);
+ for(const p of ['pakai opus kemarin karena kuota codex habis','kemarin pakai opus karena codex sudah limit','saya sudah pakai codex untuk review karena limit','karena kemarin pakai opus','gunakan cache karena opus sudah lambat','perbaiki guard karena codex sudah gagal review','gunakan codex untuk review karena limit jika saya sudah setuju','gunakan codex karena limit tapi tunggu sampai saya sudah setuju','gunakan subagent hanya karena saya sudah memberi izin','jangan pakai opus karena kuota sudah habis','apakah pakai opus karena kuota sudah habis?','gunakan opus di sesi ini karena sonnet sudah limit','use codex for review since yesterday'])assert.equal(hasExplicitDelegationPrompt(p),false,p);
+ assert.equal(revokesDelegationPrompt('jangan pakai opus karena kuota sudah habis'),true);
+ for(const part of ['karena ','karena sudah jika ']){const long='gunakan opus '+part.repeat(40000),start=Date.now();hasExplicitDelegationPrompt(long);assert.ok(Date.now()-start<1500,part+(Date.now()-start)+' ms');}
+});
 test('Stage 2: takeover agent scope and shell dirty targets are parsed',()=>{
  assert.equal(takeoverAgents('ambil alih'),null);
  assert.deepEqual(takeoverAgents('ambil alih punya codex'),['codex']);

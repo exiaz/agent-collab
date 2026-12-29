@@ -327,6 +327,9 @@ const SUBORDINATE_RE = new RegExp('(?:\\b(?:apakah|whether)\\b'
   + ')' + CLAUSE_REST, 'gi');
 // "jika sudah lolos" is a condition on the work, not a past event. Only this phrase is removed: any other "sudah" still refuses.
 const WORK_DONE_RE = /\b(?:jika|kalau|kalo|bila|apabila|if|once|when)\s+(?:[\w.-]+\s+){0,2}(?:sudah|already)\s+(?:lolos|lulus|selesai|beres|oke?|aman|hijau|bersih|pass(?:ed)?|done|green|finished|fixed)\b/gi;
+// "karena kuota saya sudah 30%" is the reason for an order, not a past event. The reason ends at a condition or an objection, which can still refuse.
+// "since" is not here: "use codex since yesterday" is a report.
+const REASON_RE = /\b(?:karena|karna|krn|soalnya|sebab|berhubung|mengingat|because)\b(?:(?!\b(?:jika|kalau|kalo|bila|apabila|asal\w*|setelah|sesudah|sampai|hingga|tunggu|tapi|tetapi|namun|if|once|when|unless|until|after|wait|but|however|provided)\b).)*/i;
 const NOT_SIMPLE_RE = /\b(?:yang|yg|that|which|apakah|whether|hanya|cuma|only)\b/i;
 const normalizeVerbs = text => {
   const out = text.replace(/\u2019/g, "'").replace(MODEL_VERSION_RE, '').replace(USE_SYNONYM_RE, 'gunakan').replace(PARALLEL_AGENT_RE, 'subagent').replace(DEPLOY_AGENT_RE, 'gunakan ').replace(/\bjalanin\b/gi, 'jalankan').replace(/\bdelegasiin\b/gi, 'delegasikan');
@@ -384,7 +387,8 @@ export function hasExplicitDelegationPrompt(text) {
     const verbs = normalizeVerbs(whole);
     if (new RegExp(NEGATED_DELEGATION_RE.source, 'i').test(verbs.replace(PLURAL_AGENT_RE, '$1')) || CANNOT_USE_RE.test(verbs)) continue;
     const order = (REQUEST_START_RE.test(verbs) || ORDER_START_RE.test(verbs)) && !NOT_SIMPLE_RE.test(whole);
-    const request = order ? whole.replace(WORK_DONE_RE, ' ') : whole; // without "jika tes sudah lulus", also because "tes" is no role there
+    let request = order ? whole.replace(WORK_DONE_RE, ' ') : whole; // without "jika tes sudah lulus", also because "tes" is no role there
+    if (order && PAST_RE.test(request)) request = request.replace(REASON_RE, ' '); // the order must also grant without its reason
     if (PAST_RE.test(request)) continue; // a past-tense mention is not a request
     // Every refusal above and SESSION_RE below read the whole clause: a cut must not hide a reason to refuse.
     const clause = normalizeVerbs(request.replace(SUBORDINATE_RE, ' ').trim());
