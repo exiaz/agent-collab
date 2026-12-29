@@ -159,6 +159,7 @@ Keep Antigravity native Plan-to-Execute (`exit_plan_mode`) for native orchestrat
 - Use it for: a cross-provider second opinion on a diff, a read-only review of a finished change, batch work with one prompt per file or task, and work moved to a provider that has more quota.
 - Do not use it for: same-provider work (use a native subagent), small edits, or a task that needs the current conversation. Do not call it in a loop or poll it.
 - Put the diff or the exact file list in the prompt. Ask for a short report. Keep the timeout short.
+- Headless Antigravity cannot answer a permission request. One refused tool (an MCP tool such as `agy-fast`, or a path outside the workspace) ends the run with an empty report. `delegate.mjs` tells the worker to use only built-in file tools, so put all code from outside the workspace in the prompt.
 - Terms: the Antigravity terms permit calling the unmodified CLI headless or as a tool or subagent from another harness. They prohibit the use of Antigravity OAuth tokens in other software. Never copy or share the auth files of any agent. Plan limits of all three providers assume ordinary individual use: do not run unattended loops on them.
 
 ## Commit rules

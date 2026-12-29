@@ -870,6 +870,10 @@ test('dirtyOwners tracks more than 15 files per workspace without evicting earli
  }finally{end('claude','d20-a');end('codex','d20-b');}
 });
 
+const agyFingerprint=(exe,hooksFile)=>{
+ const h=v=>createHash('sha256').update(v).digest('hex'),s=statSync(exe);
+ return h(JSON.stringify([exe,s.size,s.mtimeMs,h(readFileSync(hooksFile)),...['guard','coord','policy','paths','workspace','delegate','usage'].map(n=>h(readFileSync(path.join(runtime,n+'.mjs'))))]));
+};
 test('Antigravity auto-probe prevents recursion, fails closed on bad binary, and skips when locked peer passes proof',()=>{
  const mockLocal=path.join(base,'mock-agy-local'),agyDir=path.join(mockLocal,'agy','bin');
  mkdirSync(agyDir,{recursive:true});
@@ -893,12 +897,8 @@ test('Antigravity auto-probe prevents recursion, fails closed on bad binary, and
   assert.equal(JSON.parse(failed.stdout).code,'AGY_PROBE_FAILED');
   assert.equal(existsSync(proof+'.lock'),false);
 
-  const binStat=statSync(mockExe);
-  const h=v=>createHash('sha256').update(v).digest('hex');
   {
-   const rtHashes=['guard','coord','policy','paths','workspace','delegate','usage'].map(n=>h(readFileSync(path.join(runtime,n+'.mjs'))));
-   const fp=h(JSON.stringify([mockExe,binStat.size,binStat.mtimeMs,h(readFileSync(hooksFile)),...rtHashes]));
-   writeFileSync(proof,JSON.stringify({fingerprint:fp,status:'passed',task:'peer-probe',verifiedAt:new Date().toISOString()}));
+   writeFileSync(proof,JSON.stringify({fingerprint:agyFingerprint(mockExe,hooksFile),status:'passed',task:'peer-probe',verifiedAt:new Date().toISOString()}));
    // With AGENT_COLLAB_AUTO_PROBE=1, a valid proof still passes the probe gate (fails only later when spawning fake agy.exe).
    const peerOk=spawnSync(process.execPath,[path.join(runtime,'delegate.mjs'),'--to','antigravity','--mode','read','--cwd',a,'--prompt-file',prompt],{encoding:'utf8',windowsHide:true,env:{...process.env,HOME:home,USERPROFILE:home,LOCALAPPDATA:mockLocal,AGENT_COLLAB_DELEGATED:'',AGENT_COLLAB_AUTO_PROBE:'1',AGENT_COLLAB_NATIVE_AGENT:'claude',AGENT_COLLAB_NATIVE_SESSION_ID:'ag-auto-parent'}});
    assert.notEqual(JSON.parse(peerOk.stdout).code,'AGY_PROBE_REQUIRED');
@@ -907,6 +907,39 @@ test('Antigravity auto-probe prevents recursion, fails closed on bad binary, and
   rmSync(proof,{force:true});rmSync(proof+'.lock',{recursive:true,force:true});
   end('claude','ag-auto-parent');
  }
+});
+
+test('Antigravity worker brief bans MCP tools, and the error names a tool that the CLI refused',t=>{
+ const local=path.join(base,'fake-agy-local'),exe=path.join(local,'agy','bin','agy.exe'),home=path.join(base,'fake-agy-home'),hooksFile=path.join(home,'.gemini','config','hooks.json');
+ mkdirSync(path.dirname(exe),{recursive:true});mkdirSync(path.dirname(hooksFile),{recursive:true});writeFileSync(hooksFile,'{}');
+ // Fake CLI: saves the brief, registers its session through the guard, then reports a refused MCP tool as agy 1.6.5 does.
+ const js=`#!/usr/bin/env node
+const {spawnSync}=require('child_process');
+require('readline').createInterface({input:process.stdin}).once('line',l=>{
+ require('fs').writeFileSync(process.env.FAKE_BRIEF,JSON.parse(l).message.content);
+ spawnSync(process.execPath,[process.env.FAKE_GUARD,'antigravity','SessionStart'],{input:JSON.stringify({conversationId:'fake-agy',workspacePaths:[process.cwd()]}),windowsHide:true});
+ console.log(JSON.stringify({event:'result',result:{conversation_id:'fake-agy',status:'SUCCESS',response:'',denied_actions:[{action:'mcp',display_name:'McpAgy-fastFastBatchSearch'}]}}));
+});`;
+ const script=path.join(base,'fake-agy.cjs');
+ if(process.platform==='win32'){
+  // spawn needs a real .exe on Windows: compile a launcher with the C# compiler of .NET Framework.
+  const csc=path.join(process.env.SystemRoot??'C:/Windows','Microsoft.NET/Framework64/v4.0.30319/csc.exe');
+  if(!existsSync(csc))return t.skip('csc.exe is not available');
+  writeFileSync(script,js);const cs=path.join(base,'fake-agy.cs');
+  writeFileSync(cs,'using System;using System.Diagnostics;class P{static int Main(){var p=Process.Start(new ProcessStartInfo(Environment.GetEnvironmentVariable("FAKE_NODE"),"\\""+Environment.GetEnvironmentVariable("FAKE_SCRIPT")+"\\""){UseShellExecute=false});p.WaitForExit();return p.ExitCode;}}');
+  execFileSync(csc,['/nologo','/out:'+exe,cs],{windowsHide:true});
+ }else writeFileSync(exe,js,{mode:0o755});
+ const prompt=path.join(a,'ag-refused.txt'),brief=path.join(base,'fake-brief.txt'),proof=path.join(base,'state','antigravity-worker-probe.json');
+ writeFileSync(prompt,'Review the change.');writeFileSync(proof,JSON.stringify({fingerprint:agyFingerprint(exe,hooksFile),status:'passed'}));
+ coord.session({agent:'claude',session:'ag-refused-parent',worktree:canonical(a),delegationAuthorized:true});
+ try{
+  const run=spawnSync(process.execPath,[path.join(runtime,'delegate.mjs'),'--to','antigravity','--mode','read','--cwd',a,'--prompt-file',prompt,'--timeout','30'],{encoding:'utf8',windowsHide:true,env:{...process.env,HOME:home,USERPROFILE:home,LOCALAPPDATA:local,FAKE_NODE:process.execPath,FAKE_SCRIPT:script,FAKE_BRIEF:brief,FAKE_GUARD:path.join(runtime,'guard.mjs'),AGENT_COLLAB_DELEGATED:'',AGENT_COLLAB_AUTO_PROBE:'1',AGENT_COLLAB_NATIVE_AGENT:'claude',AGENT_COLLAB_NATIVE_SESSION_ID:'ag-refused-parent'}});
+  assert.equal(run.status,1);
+  const out=JSON.parse(run.stdout);
+  assert.equal(out.status,'failed',run.stdout);
+  assert.match(out.error,/refused this tool and ended the run: McpAgy-fastFastBatchSearch\./);
+  assert.match(readFileSync(brief,'utf8'),/Never call an MCP tool[^]*Review the change\.$/);
+ }finally{rmSync(proof,{force:true});end('claude','ag-refused-parent');}
 });
 
 // Stage 2: handoff, scoped takeover, shell dirty protection, index-only commit claims, dirty baseline, StopFailure.
