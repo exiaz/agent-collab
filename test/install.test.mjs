@@ -144,6 +144,27 @@ test('an update replaces files in one step, imported runtime files first, and ke
   if (process.platform !== 'win32') assert.equal(fs.statSync(settings).mode & 0o777, 0o600);
 });
 
+test('hooks that other tools add later keep their order, so an update does not rewrite the hook files', () => {
+  const home = tmpHome(), later = {hooks: [{type: 'command', command: 'added-later.exe'}]};
+  const files = [path.join(home, '.claude', 'settings.json'), path.join(home, '.codex', 'hooks.json')];
+  for (const f of files) fs.mkdirSync(path.dirname(f), {recursive: true});
+  assert.equal(run(['--home', home, '--apply'], quiet), 0);
+  for (const f of files) {
+    const s = JSON.parse(read(f));
+    s.hooks.Stop.push(later); s.hooks.PostToolUse.push(later);
+    fs.writeFileSync(f, JSON.stringify(s, null, 2) + '\n');
+  }
+  const before = files.map(read), out = [];
+  assert.equal(run(['--home', home], l => out.push(l)), 0);
+  assert.doesNotMatch(out.join('\n'), /guard hooks|\/hooks/);
+  assert.equal(run(['--home', home, '--apply'], quiet), 0);
+  assert.deepEqual(files.map(read), before);
+
+  const old = {hooks: [{command: 'node "/old/runtime/guard.mjs" codex'}]}, fresh = {hooks: [{command: 'node "/new/runtime/guard.mjs" codex'}]};
+  const merged = mergeHooks({Stop: [old, later, old], Other: [later], Gone: [old]}, {Stop: [fresh], Added: [fresh]});
+  assert.equal(JSON.stringify(merged), JSON.stringify({Stop: [fresh, later], Other: [later], Added: [fresh]}));
+});
+
 test('review fixes: shared hook groups, renamed install folder, unsafe path, linked config file', () => {
   const merged = mergeHooks({Stop: [{hooks: [{command: 'audit.exe'}, {command: 'node "/x/coord/runtime/guard.mjs" claude'}]}]}, {Stop: [{hooks: [{command: 'node "/y/runtime/guard.mjs" claude'}]}]});
   assert.deepEqual(merged.Stop, [{hooks: [{command: 'audit.exe'}]}, {hooks: [{command: 'node "/y/runtime/guard.mjs" claude'}]}]);

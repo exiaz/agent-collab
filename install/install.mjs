@@ -94,22 +94,27 @@ export function upsertBlocks(text, blocksText) {
   return out;
 }
 
-// Remove earlier guard hook entries (only those entries, not the other hooks of the same group), then add the new ones.
+// Replace earlier guard hook entries (only those entries, not the other hooks of the same group) with the new ones.
+// The new entry takes the place of the first old one: a changed order makes Codex disable the hooks until the user trusts them again.
 export function mergeHooks(hooks, add) {
   const out = {...(hooks || {})};
   const isGuard = h => GUARD_MARK.test(String(h?.command ?? '')) || (Array.isArray(h?.args) && GUARD_MARK.test(h.args.join(' ')));
-  for (const [event, groups] of Object.entries(out)) {
-    if (!Array.isArray(groups)) continue;
+  for (const event of new Set([...Object.keys(out), ...Object.keys(add)])) {
+    const groups = out[event] || [];
+    if (!Array.isArray(groups) && !add[event]) continue;
     const keep = [];
+    let at = -1;
     for (const g of groups) {
       if (g && Array.isArray(g.hooks)) {
         const rest = g.hooks.filter(h => !isGuard(h));
         if (rest.length) keep.push(rest.length === g.hooks.length ? g : {...g, hooks: rest});
+        if (at < 0 && rest.length < g.hooks.length) at = keep.length;
       } else if (!isGuard(g)) keep.push(g);
+      else if (at < 0) at = keep.length;
     }
+    keep.splice(at < 0 ? keep.length : at, 0, ...(add[event] || []));
     if (keep.length) out[event] = keep; else delete out[event];
   }
-  for (const [event, groups] of Object.entries(add)) out[event] = [...(out[event] || []), ...groups];
   return out;
 }
 
@@ -260,11 +265,11 @@ export function run(argv, log = console.log) {
     });
     step('codex hooks', () => {
       const file = path.join(home, '.codex', 'hooks.json');
-      const before = readText(file);
       const s = readJson(file, {});
       s.hooks = mergeHooks(s.hooks, codexHooks(collab));
+      const count = changes.length;
       write(file, JSON.stringify(s, null, 2) + '\n', 'guard hooks');
-      if (readText(file) !== before || !opt.apply) notes.push('Codex: open Codex and approve the changed hooks with /hooks. Until then the guard does not run in Codex.');
+      if (changes.length > count) notes.push('Codex: open Codex and approve the changed hooks with /hooks. Until then the guard does not run in Codex.');
       const toml = readText(path.join(home, '.codex', 'config.toml')) ?? '';
       if (/^\s*\[\[?hooks\.(?!state)/m.test(toml)) notes.push('Codex: config.toml also has hook tables. Keep hooks only in ~/.codex/hooks.json.');
     });
