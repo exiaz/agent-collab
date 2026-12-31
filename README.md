@@ -48,7 +48,11 @@ Model names change over time. Edit the tables in `docs/AGENT_WORKFLOW.md` and th
 
 Commits: the orchestrator commits its own verified changes locally without a question (files staged by path, checks passed, no file that was dirty before it started) and reports only the hash. A push always needs your request. Details: [docs/AGENT_WORKFLOW.md](docs/AGENT_WORKFLOW.md), "Commit rules".
 
-Delegation is off by default. It is on for one turn when your prompt asks for it ("use a worker", "delegate to codex", "gunakan haiku sebagai scanner", "pakai sol", "use codex for help"), or for a whole project when its `AGENTS.md` has the line `Standing delegation: enabled`. Details: [docs/PROTOCOL.md](docs/PROTOCOL.md).
+Delegation is off by default. It is on for one turn when your prompt asks for it ("use a worker", "delegate to codex", "gunakan haiku sebagai scanner", "pakai sol", "use codex for help", "deploy parallel agents"), or for a whole project when its `AGENTS.md` has the line `Standing delegation: enabled`. The text of a skill or a command is not a request: the agent does those steps itself and asks you first when the work needs parallel agents. Details: [docs/PROTOCOL.md](docs/PROTOCOL.md).
+
+## Parallel work
+
+Give each writer its own branch and its own worktree. `git worktree add` works while another agent holds the main checkout, and the worktrees that Claude makes in `.claude/worktrees` count as separate checkouts. Each file has one owner, and one integrator merges one branch at a time and runs the tests after each merge. Details: [docs/AGENT_WORKFLOW.md](docs/AGENT_WORKFLOW.md), "Parallel work".
 
 ## Install
 
@@ -76,7 +80,7 @@ The installer:
 
 After the install:
 
-1. **Codex:** open Codex and approve the new hooks with `/hooks`. Codex does not run a changed hook until you trust it.
+1. **Codex:** open Codex and approve the new hooks with `/hooks`. Codex does not run a changed hook until you trust it. An update asks for this again only when the Codex hooks changed.
 2. Restart the agents.
 3. Check the runtime: `node ~/.agent-collab/runtime/coord.test.mjs`.
 
@@ -109,6 +113,19 @@ Bundled skills go to `~/.agents/skills` (Codex reads this folder) and are linked
 - **Shared note vault:** a folder that every agent edits in turn (for example an Obsidian vault) can opt out of file ownership with the file `.agent-collab-no-dirty-owner`. Only you can add it.
 - **Project-local guard:** a project can ship its own guard at `.agents/hooks/collab-guard.mjs`; the global guard then defers file locking to it.
 
+## Troubleshooting
+
+| What you see | What to do |
+|---|---|
+| `SCOPE_CONFLICT` | Another agent writes in the same worktree. Wait for it, or use a separate worktree. If the message names a parent folder of your project, update: before 1.6.9, a second `cd` in one command could claim the wrong folder. |
+| `EXPLICIT_DELEGATION_REQUIRED` although you asked | Send the request again as a direct order with a purpose, and put the reason last: "use codex for the review because my quota is at 30%". A product name alone ("use codex"), a question, a condition, or a report of a past event does not count. |
+| `EXPLICIT_DELEGATION_REQUIRED` on a command that starts no agent | Update: before 1.6.9, a PowerShell string that ended in an agent name (`$dir='C:\work\Codex'`) counted as a start. |
+| `DIRTY_FILE_OWNED` | Let the owner commit or hand off, or write "take over" in your prompt. |
+| Codex runs without the guard after an update | Approve the changed hooks with `/hooks`. |
+| An Antigravity worker ends with an empty report | Update to 1.6.6 or newer. A headless worker cannot answer a permission request, so its brief now bans MCP tools, and the error names the refused tool. |
+
+To update: `git pull`, then `node install/install.mjs` to see the plan, then the same command with `--apply` and the options you use (`--skills`, `--keep-docs`).
+
 ## Uninstall
 
 Remove the hook entries that contain `agent-collab/runtime/guard.mjs` from the three hook files, remove the `<!-- agent-collab ... -->` and related marked blocks from the three instruction files, and delete `~/.agent-collab`. The backups from the install hold the earlier versions of every file.
@@ -116,10 +133,13 @@ Remove the hook entries that contain `agent-collab/runtime/guard.mjs` from the t
 ## Tests
 
 ```sh
+npm test                            # everything below, about 3 to 5 minutes
 node --test test/install.test.mjs   # installer
 node --test test/history.test.mjs   # history reader
 node runtime/coord.test.mjs         # guard and coordination runtime
 ```
+
+GitHub Actions runs the tests on Windows and Ubuntu, and scans every push for personal paths and secrets.
 
 ## License
 

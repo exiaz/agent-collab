@@ -48,7 +48,11 @@ Nama model bisa berubah. Sesuaikan tabel di `docs/AGENT_WORKFLOW.md` dan file di
 
 Commit: orchestrator meng-commit perubahannya sendiri yang sudah diverifikasi secara lokal tanpa bertanya (file di-stage per path, check lulus, tidak ada file yang sudah dirty sebelum ia mulai) dan hanya melaporkan hash-nya. Push selalu butuh permintaan Anda. Detail: [docs/AGENT_WORKFLOW.md](docs/AGENT_WORKFLOW.md), "Commit rules".
 
-Delegasi mati secara default. Delegasi aktif untuk satu turn kalau prompt Anda memintanya ("delegasikan", "gunakan haiku sebagai scanner", "pakai sol", "use codex as reviewer"), atau untuk satu project kalau `AGENTS.md` project itu berisi baris `Standing delegation: enabled`. Detail: [docs/PROTOCOL.md](docs/PROTOCOL.md).
+Delegasi mati secara default. Delegasi aktif untuk satu turn kalau prompt Anda memintanya ("delegasikan", "gunakan haiku sebagai scanner", "pakai sol", "use codex as reviewer", "deploy agent paralel"), atau untuk satu project kalau `AGENTS.md` project itu berisi baris `Standing delegation: enabled`. Teks skill atau command bukan permintaan: agent mengerjakan langkahnya sendiri, dan bertanya dulu kalau pekerjaannya butuh agent paralel. Detail: [docs/PROTOCOL.md](docs/PROTOCOL.md).
+
+## Kerja paralel
+
+Beri setiap writer satu branch dan satu worktree sendiri. `git worktree add` tetap bisa dijalankan saat agent lain memegang checkout utama, dan worktree yang dibuat Claude di `.claude/worktrees` dihitung sebagai checkout terpisah. Setiap file punya satu owner, dan satu integrator me-merge branch satu per satu lalu menjalankan test setelah setiap merge. Detail: [docs/AGENT_WORKFLOW.md](docs/AGENT_WORKFLOW.md), "Parallel work".
 
 ## Instalasi
 
@@ -76,7 +80,7 @@ Installer akan:
 
 Setelah instalasi:
 
-1. **Codex:** buka Codex lalu setujui hook baru lewat `/hooks`. Codex tidak menjalankan hook yang berubah sebelum Anda trust.
+1. **Codex:** buka Codex lalu setujui hook baru lewat `/hooks`. Codex tidak menjalankan hook yang berubah sebelum Anda trust. Update hanya memintanya lagi kalau hook Codex berubah.
 2. Restart agent.
 3. Cek runtime: `node ~/.agent-collab/runtime/coord.test.mjs`.
 
@@ -109,6 +113,19 @@ Skill bawaan dipasang ke `~/.agents/skills` (dibaca Codex) dan di-link ke `~/.cl
 - **Vault catatan bersama:** folder yang diedit bergantian oleh semua agent (misalnya vault Obsidian) bisa dibebaskan dari dirty file ownership lewat file `.agent-collab-no-dirty-owner`. Hanya Anda yang bisa membuatnya.
 - **Guard lokal project:** sebuah project bisa membawa guard sendiri di `.agents/hooks/collab-guard.mjs`, dan guard global lalu menyerahkan file locking ke guard itu.
 
+## Kalau ada masalah
+
+| Yang muncul | Yang perlu dilakukan |
+|---|---|
+| `SCOPE_CONFLICT` | Agent lain sedang menulis di worktree yang sama. Tunggu, atau pakai worktree terpisah. Kalau pesannya menyebut folder induk project Anda, lakukan update: sebelum 1.6.9, `cd` kedua dalam satu command bisa mengklaim folder yang salah. |
+| `EXPLICIT_DELEGATION_REQUIRED` padahal Anda sudah meminta | Kirim ulang sebagai perintah langsung yang menyebut tujuannya, dengan alasan di belakang: "gunakan codex untuk review karena kuota saya sudah di 30%". Nama produk saja ("gunakan codex"), pertanyaan, syarat, atau cerita kejadian yang sudah lewat tidak dihitung. |
+| `EXPLICIT_DELEGATION_REQUIRED` untuk command yang tidak menjalankan agent | Lakukan update: sebelum 1.6.9, string PowerShell yang berakhir dengan nama agent (`$dir='C:\work\Codex'`) dianggap menjalankan agent. |
+| `DIRTY_FILE_OWNED` | Minta owner-nya commit atau handoff, atau tulis "ambil alih" di prompt Anda. |
+| Codex berjalan tanpa guard setelah update | Setujui hook yang berubah lewat `/hooks`. |
+| Worker Antigravity selesai dengan laporan kosong | Update ke 1.6.6 atau lebih baru. Worker headless tidak bisa menjawab permintaan izin, jadi brief-nya sekarang melarang tool MCP, dan pesan error-nya menyebut tool yang ditolak. |
+
+Cara update: `git pull`, lalu `node install/install.mjs` untuk melihat rencananya, lalu command yang sama dengan `--apply` dan opsi yang Anda pakai (`--skills`, `--keep-docs`).
+
 ## Uninstall
 
 Hapus entri hook yang berisi `agent-collab/runtime/guard.mjs` dari ketiga file hook, hapus blok bertanda `<!-- agent-collab ... -->` dan blok terkait dari ketiga file instruksi, lalu hapus `~/.agent-collab`. Backup dari instalasi menyimpan versi lama setiap file.
@@ -116,10 +133,13 @@ Hapus entri hook yang berisi `agent-collab/runtime/guard.mjs` dari ketiga file h
 ## Test
 
 ```sh
+npm test                            # semua test di bawah, sekitar 3 sampai 5 menit
 node --test test/install.test.mjs   # installer
 node --test test/history.test.mjs   # history reader
 node runtime/coord.test.mjs         # guard dan runtime koordinasi
 ```
+
+GitHub Actions menjalankan test di Windows dan Ubuntu, dan memindai setiap push untuk path pribadi dan secret.
 
 ## Lisensi
 
