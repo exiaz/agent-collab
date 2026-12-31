@@ -6,12 +6,14 @@ import {canonical, within} from './paths.mjs';
 const MAX_DEPTH = 3;
 
 export function splitShell(src) {
-  const segments = []; let argv = [], word = '', has = false, redirect = false, dynamic = false;
+  const segments = []; let argv = [], word = '', has = false, redirect = false, dynamic = false, literal = false;
   const pushWord = () => { if (has) argv.push(word); word = ''; has = false; };
-  const pushSeg = () => { pushWord(); if (argv.length || redirect) segments.push({ argv, redirect, dynamic }); argv = []; redirect = false; dynamic = false; };
+  const pushSeg = () => { pushWord(); if (argv.length || redirect) segments.push({ argv, redirect, dynamic, literal }); argv = []; redirect = false; dynamic = false; literal = false; };
   const heredocs = [];
   for (let i = 0; i < src.length; i++) {
     const c = src[i];
+    // PowerShell $name='text' stores text; it starts no program, also when the text ends in an agent name.
+    if ((c === "'" || c === '"') && !argv.length && /^\$[\w:]+=$/.test(word)) literal = true;
     if (c === "'") { has = true; const j = src.indexOf("'", i + 1); const end = j < 0 ? src.length : j; word += src.slice(i + 1, end); i = end; continue; }
     if (c === '"') {
       has = true; i++;
@@ -197,7 +199,8 @@ const RANK = { read: 0, write: 1, self: 2, delegate: 2, deny: 3 };
 export function classifyShell(command, ctx = {}, depth = 0) {
   let worst = 'read';
   for (const seg of splitShell(String(command ?? ''))) {
-    let v = seg.argv.length ? classifyArgv(seg.argv, ctx, depth) : 'read';
+    // A quoted heading such as "--- agy/claude" is PowerShell output, not a command.
+    let v = (seg.literal && !seg.dynamic) || /^[-=#*]+\s/.test(seg.argv[0] ?? '') ? 'write' : seg.argv.length ? classifyArgv(seg.argv, ctx, depth) : 'read';
     if ((seg.redirect || seg.dynamic) && v === 'read') v = 'write';
     if (RANK[v] > RANK[worst]) worst = v;
   }

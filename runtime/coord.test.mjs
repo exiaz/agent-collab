@@ -1241,6 +1241,25 @@ test("cd before a git or file command moves the folder that the dirty-file check
  }finally{end("claude","cd-own");end("codex","cd-x");}
 });
 
+test("A relative cd starts at the folder of the cd before it, also when a path has a space",()=>{
+ const top=path.join(base,"cd-chain"),app=path.join(top,"main app"),busy=path.join(top,"busy");
+ mkdirSync(path.join(app,"ui","view"),{recursive:true});mkdirSync(busy);
+ for(const r of [app,busy])execFileSync("git",["init","-q"],{cwd:r,windowsHide:true});
+ try{
+  assert.equal(denied(cl("cdc-owner","Write",{file_path:path.join(busy,"f.txt")},{cwd:busy,id:"cdc1"})),false);
+  // Before the fix, this claimed the parent of both projects and collided with the owner of the other one.
+  assert.equal(denied(cx("cdc-x","Bash",{command:`cd "${path.join(app,"ui","view")}"; touch a.txt; cd ../..; npm test`},{cwd:app,id:"cdc2"})),false);
+  cx("cdc-x","Bash",{command:"x"},{cwd:app,id:"cdc2"},"PostToolUse");
+  assert.equal(denied(cx("cdc-x","Bash",{command:"cd ..; npm test"},{cwd:app,id:"cdc3"})),true);
+  assert.equal(denied(cx("cdc-x","Bash",{command:"cd ui; cd ../..; npm test"},{cwd:app,id:"cdc4"})),true);
+ }finally{end("claude","cdc-owner");end("codex","cdc-x");}
+});
+
+test("An agent name in a PowerShell string or heading is not a delegation; a real start is",()=>{
+ for(const command of ["$r='C:\\Users\\x\\My Docs\\Codex'; Get-ChildItem $r",'$r="C:/work/claude"; dir $r','"--- tasks using agy/antigravity"\nGet-ScheduledTask'])assert.equal(classifyShell(command),'write',command);
+ for(const command of ["$r='x'; codex exec fix","$r='x'\ncodex exec fix",'"--- run" ; claude -p x','$r=C:/bin/codex.exe exec x','& "C:/My Tools/codex.exe" exec x','"C:/My Tools/codex" exec x',"$r='x' | agy -p x"])assert.equal(classifyShell(command),'delegate',command);
+});
+
 test("Antigravity PreToolUse fails closed: a bad payload denies with exit 0",()=>{
  const g=path.join(runtime,'guard.mjs');
  const bad=spawnSync(process.execPath,[g,'antigravity','PreToolUse'],{input:'not json',encoding:'utf8',windowsHide:true});

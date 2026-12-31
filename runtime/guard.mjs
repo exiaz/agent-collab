@@ -426,15 +426,19 @@ try {
         ? (coord.get(id)?.scopes ?? [workspace(executionCwd)])
         : [gitIndexOnly && existsSync(path.join(baseRoot, '.git')) ? canonical(path.join(baseRoot, '.git')) : baseRoot];
       if (command !== null && !isCommitWorker) {
-        for (const argv of segments) {
+        // A relative cd starts at the folder of the cd before it. shortcut: popd and subshells do not move it back; upgrade if a claim is missed.
+        let cur = executionCwd;
+        for (const [n, argv] of segments.entries()) {
           for (const token of argv.slice(1)) {
             const abs = shellPathToken(expandHome(token, home));
             if (abs) claimPaths.push(canonical(abs));
           }
-          if (/^(?:cd|pushd|set-location)$/i.test(argv[0] ?? '') && argv[1]) {
-            const target = expandHome(argv[1], home);
+          const to = /^(?:cd|pushd|set-location|sl|chdir)$/i.test(argv[0] ?? '') && argv.slice(1).find(a => !a.startsWith('-'));
+          if (to) {
+            const target = expandHome(to, home);
             const dest = target.startsWith('/') ? shellPathToken(target) : target;
-            if (dest) claimPaths.push(workspace(path.resolve(executionCwd, dest)));
+            if (dest) claimPaths.push(workspace(path.resolve(cur, dest)));
+            if (dest && !parsed[n].dynamic && !dest.includes('$')) cur = path.resolve(cur, dest);
           }
         }
       }
@@ -447,6 +451,7 @@ try {
           for (const token of argv.slice(1)) {
             if (/[\s'"`(){};$,]/.test(token) || token.length > 1000) {
               if (/\.claude/i.test(token) && !isGit(argv)) claimPaths.push(canonical(path.resolve(cur, '.claude')), canonical(path.join(baseRoot, '.claude')));
+              if (cd && !/["`{};$]/.test(token)) cur = shellPathToken(expandHome(token, home)) ?? path.resolve(cur, expandHome(token, home));
               continue;
             }
             const word = expandHome(token, home), named = shellPathToken(word) ?? path.resolve(cur, word);

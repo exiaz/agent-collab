@@ -156,6 +156,15 @@ test('worktree sessions belong to their project; a similar folder name does not'
   for (const folder of [project, inside, sibling]) assert.deepEqual(await claude(folder), [id, ids[0], ids[1]].sort());
 });
 
+test('folder names that differ only in case are one project on Windows and two on Linux', async () => {
+  const lower = path.join(dir, 'case-app'), upper = path.join(dir, 'Case-App');
+  const ids = [8, 9].map(n => `${String(n).repeat(8)}-1111-4111-8111-111111111111`);
+  session(lower, ids[0], [line('user', 'lower')]);
+  session(upper, ids[1], [line('user', 'upper')]);
+  const found = (await list(upper, 20)).sessions.filter(s => s.provider === 'claude').map(s => s.id).sort();
+  assert.deepEqual(found, process.platform === 'linux' ? [ids[1]] : ids);
+});
+
 test('search needs every word in one message and stays in the project', async () => {
   const wordId = '88888888-8888-4888-8888-888888888888';
   session(project, wordId, [line('user', 'The Rename failed'), line('assistant', 'x'.repeat(500) + ' rename gives EPERM ' + 'y'.repeat(500))]);

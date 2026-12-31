@@ -10,7 +10,9 @@ const roots = {
   antigravity: path.join(home, '.gemini', 'antigravity'),
 };
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-const normalized = value => path.resolve(value.replace(/^\\\\\?\\/, '')).replaceAll('\\', '/').toLowerCase().replace(/\/$/, '');
+// Linux folder names that differ only in case are different folders.
+const fold = value => process.platform === 'linux' ? value : value.toLowerCase();
+const normalized = value => fold(path.resolve(value.replace(/^\\\\\?\\/, '')).replaceAll('\\', '/')).replace(/\/$/, '');
 // A worktree counts as its project: <checkout>/.claude/worktrees/<name> and the sibling folder <checkout>-wt-<task>.
 const checkout = value => normalized(value).replace(/\/\.claude\/worktrees\/.*$/, '').replace(/-wt-[^/]+$/, '');
 const sameProject = (actual, requested) => !requested || checkout(actual) === checkout(requested);
@@ -113,9 +115,9 @@ function codexRows() {
 function claudeFiles(project) {
   const directory = path.join(roots.claude, 'projects');
   if (!existsSync(directory)) throw new Error(`History store unavailable: ${directory}`);
-  const slug = project && checkout(project).replace(/[^a-z0-9]/g, '-');
+  const slug = project && checkout(project).replace(/[^a-z0-9]/gi, '-');
   const own = name => !slug || name === slug || name.startsWith(slug + '--claude-worktrees-') || name.startsWith(slug + '-wt-');
-  return readdirSync(directory, { withFileTypes: true }).filter(entry => entry.isDirectory() && own(entry.name.toLowerCase()))
+  return readdirSync(directory, { withFileTypes: true }).filter(entry => entry.isDirectory() && own(fold(entry.name)))
     .flatMap(entry => readdirSync(path.join(directory, entry.name)).filter(file => uuid.test(file.replace(/\.jsonl$/, '')) && file.endsWith('.jsonl'))
       .map(file => { const source = path.join(directory, entry.name, file); return { id: file.slice(0, -6), source, modified: statSync(source).mtimeMs }; }))
     .sort((a, b) => b.modified - a.modified);
